@@ -1,8 +1,8 @@
 import { io } from 'socket.io-client';
-import { API_URL } from './apiBase';
+import { getApiUrl, onApiUrlChange } from './apiBase';
 import { isSocketTransportError, markServerOffline, markServerOnline } from './serverStatus';
 
-const socket = io(API_URL, {
+const socket = io(getApiUrl(), {
   autoConnect: false, // Só conecta após o login
   // Túnel oscilando na apresentação: tenta para sempre, até 5 s entre tentativas.
   reconnection: true,
@@ -20,6 +20,16 @@ socket.on('disconnect', (reason) => {
   // Logout (`io client disconnect`) e kick do servidor não são queda de rede.
   if (reason === 'transport close' || reason === 'transport error' || reason === 'ping timeout') {
     markServerOffline();
+  }
+});
+
+// Trocou de URL (túnel ↔ localhost): as próximas (re)conexões usam a nova e,
+// se o socket estava ativo, reconecta já nela.
+onApiUrlChange((url) => {
+  socket.io.uri = url;
+  if (socket.active) {
+    socket.disconnect();
+    socket.connect();
   }
 });
 

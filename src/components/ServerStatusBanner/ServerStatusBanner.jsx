@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { isServerOnline, subscribeServerStatus } from '../../services/serverStatus';
+import { checkServerNow, isServerOnline, subscribeServerStatus } from '../../services/serverStatus';
 import './ServerStatusBanner.css';
 
 // Só aparece se o backend continuar fora por um instante: oscilações curtas
@@ -18,6 +18,8 @@ export default function ServerStatusBanner() {
     };
     update(isServerOnline());
     const unsubscribe = subscribeServerStatus(update);
+    // Ao abrir: se a URL principal não responde, já passa para a reserva.
+    checkServerNow();
     return () => {
       clearTimeout(timer);
       unsubscribe();

@@ -1,13 +1,15 @@
 import axios from 'axios';
-import { API_BASE_URL } from './apiBase';
+import { getApiBaseUrl } from './apiBase';
 import { isNetworkError, markServerOffline, markServerOnline } from './serverStatus';
 
 const api = axios.create({
-  baseURL: API_BASE_URL,
+  baseURL: getApiBaseUrl(),
 });
 
 // Injeta o token automaticamente se ele existir no localStorage
 api.interceptors.request.use((config) => {
+  // URL viva no momento (principal ou reserva, ver apiBase/serverStatus).
+  config.baseURL = getApiBaseUrl();
   const token = localStorage.getItem('token');
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
