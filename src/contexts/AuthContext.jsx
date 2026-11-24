@@ -1,4 +1,4 @@
-import React, { createContext, useState, useEffect } from 'react';
+import React, { createContext, useState, useEffect, useCallback } from 'react';
 import api from '../services/api';
 import { connectSocket, disconnectSocket } from '../services/socket';
 
@@ -90,6 +90,21 @@ export const AuthProvider = ({ children }) => {
     return { user: registeredUser, profileCompleted };
   };
 
+  // Atualiza campos do usuário logado (ex.: foto_url/photos após mudar a
+  // galeria) para a barra lateral refletir na hora, sem F5.
+  const updateUser = useCallback((partial) => {
+    setUser((atual) => {
+      if (!atual) return atual;
+      const next = { ...atual, ...partial };
+      try {
+        localStorage.setItem('user', JSON.stringify(next));
+      } catch {
+        // armazenamento indisponível: fica só em memória
+      }
+      return next;
+    });
+  }, []);
+
   const logout = () => {
     localStorage.removeItem('user');
     localStorage.removeItem('token');
@@ -98,7 +113,7 @@ export const AuthProvider = ({ children }) => {
 
   return (
     // AQUI ESTÁ O SEGREDO: O 'register' agora foi adicionado à lista de valores!
-    <AuthContext.Provider value={{ authenticated: !!user, user, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ authenticated: !!user, user, loading, login, register, logout, updateUser }}>
       {children}
     </AuthContext.Provider>
   );
