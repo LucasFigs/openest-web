@@ -139,7 +139,8 @@
 }
 .photo-upload-card:hover { border-color: var(--color-primary); }
 .photo-upload-card.has-photo { border: 2px solid var(--color-primary); }
-.photo-preview { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Nome próprio: ".photo-preview" é a prévia em tela cheia do chat (CSS global). */
+.register-photo-preview { width: 100%; height: 100%; object-fit: cover; display: block; }
 .upload-placeholder {
   display: flex;
   flex-direction: column;
