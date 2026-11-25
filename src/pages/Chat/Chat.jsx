@@ -3,13 +3,17 @@
 // balões agrupados, separador de dias, barra de digitação arredondada e
 // gavetas para anexos/ações. Foto passa por pré-visualização (legenda +
 // visualização única) antes de sair.
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
+} from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft, Ban, CalendarCheck, CalendarDays, CalendarX, Camera, ChevronDown, ChevronRight, Clock, Copy,
-  Eye, EyeOff, Image as ImageIcon, MapPin, MessageCircle, Plus, Reply, Search, Send, Trash2, X,
+  Eye, EyeOff, Flag, HeartCrack, Image as ImageIcon, MapPin, MessageCircle, PanelRightClose, PanelRightOpen,
+  Plus, Reply, Search, Send, Trash2, X,
 } from 'lucide-react';
 import Loading from '../../components/Loading/Loading';
+import ReportModal from '../../components/ReportModal/ReportModal';
 import { useChat } from '../../hooks/useChat';
 import api from '../../services/api';
 import socket from '../../services/socket';
@@ -23,9 +27,45 @@ import Sheet from './components/Sheet';
 import ImagePreviewModal from './components/ImagePreviewModal';
 import ScheduleModal from './components/ScheduleModal';
 import { ViewOnceCard, ViewOnceViewer } from './components/ViewOnce';
+import ProfilePanel from './components/ProfilePanel';
+import ConfirmDialog from './components/ConfirmDialog';
 import './Chat.css';
 
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
+
+// Desktop (lg+): o perfil vira a 3ª coluna. Abaixo disso, abre como gaveta.
+const DESKTOP_QUERY = '(min-width: 1024px)';
+const PAINEL_STORAGE_KEY = 'openest-chat-profile-panel';
+
+function useMediaQuery(query) {
+  const assinar = useCallback((avisar) => {
+    if (typeof window.matchMedia !== 'function') return () => {};
+    const media = window.matchMedia(query);
+    media.addEventListener('change', avisar);
+    return () => media.removeEventListener('change', avisar);
+  }, [query]);
+  return useSyncExternalStore(
+    assinar,
+    () => typeof window.matchMedia === 'function' && window.matchMedia(query).matches,
+    () => false,
+  );
+}
+
+// Preferência de quem usa o desktop: painel aberto (padrão) ou recolhido.
+function lerPainelAberto() {
+  try {
+    return window.localStorage.getItem(PAINEL_STORAGE_KEY) !== 'fechado';
+  } catch {
+    return true;
+  }
+}
+function salvarPainelAberto(aberto) {
+  try {
+    window.localStorage.setItem(PAINEL_STORAGE_KEY, aberto ? 'aberto' : 'fechado');
+  } catch {
+    // Sem armazenamento (aba anônima, bloqueio): vale só nesta visita.
+  }
+}
 
 const TYPE_ICONS = {
   image: ImageIcon,
@@ -160,6 +200,17 @@ const Chat = () => {
   const [viewer, setViewer] = useState(null);
   const [openingId, setOpeningId] = useState(null);
   const [aviso, setAviso] = useState(null);
+  // Painel do perfil: coluna no desktop (preferência salva) ou gaveta,
+  // aberta para UMA conversa (trocar de conversa fecha a gaveta sozinho).
+  const telaLarga = useMediaQuery(DESKTOP_QUERY);
+  const [painelAberto, setPainelAberto] = useState(lerPainelAberto);
+  const [gavetaDe, setGavetaDe] = useState(null);
+  const [segurancaAberta, setSegurancaAberta] = useState(false);
+  const [denunciaAberta, setDenunciaAberta] = useState(false);
+  const [confirmacao, setConfirmacao] = useState(null); // 'unmatch' | 'block'
+  const [encerrando, setEncerrando] = useState(false);
+  // Conversas que EU encerrei: o aviso do socket não repete a mensagem.
+  const encerradasPorMim = useRef(new Set());
 
   const meuId = loggedUser?.id || '';
   const {
@@ -208,6 +259,25 @@ const Chat = () => {
   useEffect(() => {
     if (conversationId) atualizarListaEmBreve();
   }, [conversationId, atualizarListaEmBreve]);
+
+  // Match desfeito (aqui, em outra aba ou pelo outro lado): a conversa some
+  // da lista e, se estava aberta, volta para a lista de conversas.
+  useEffect(() => {
+    const onMatchRemoved = (payload) => {
+      const ids = [payload?.conversation_id, ...(payload?.conversation_ids || [])]
+        .filter((id) => id != null)
+        .map(String);
+      if (!ids.length) return;
+      setConversations((prev) => prev.filter((c) => !ids.includes(String(c.id))));
+      if (conversationId && ids.includes(String(conversationId))) {
+        const fuiEu = ids.some((id) => encerradasPorMim.current.has(id));
+        navigate('/chat', { replace: true });
+        if (!fuiEu) mostrarAviso('Esta conversa não está mais disponível.');
+      }
+    };
+    socket.on('match_removed', onMatchRemoved);
+    return () => socket.off('match_removed', onMatchRemoved);
+  }, [conversationId, navigate, mostrarAviso]);
 
   // ── rolagem ────────────────────────────────────────────────────────────
   const handleScroll = (e) => {
@@ -259,6 +329,102 @@ const Chat = () => {
   }, [newMessage]);
 
   const activeChat = conversations.find((c) => String(c.id) === String(conversationId));
+
+  // ── painel do perfil ───────────────────────────────────────────────────
+  const gavetaAberta = !telaLarga && !!activeChat && gavetaDe != null && String(gavetaDe) === String(conversationId);
+  const mostrarColuna = telaLarga && painelAberto && !!activeChat;
+  const perfilVisivel = mostrarColuna || gavetaAberta;
+  // Com algo aberto por cima, as fotos não avançam sozinhas.
+  const perfilPausado = segurancaAberta || denunciaAberta || !!confirmacao || !!previewFile ||
+    !!viewer || showSchedule || attachOpen || !!actionMessage;
+
+  const definirPainel = (aberto) => {
+    setPainelAberto(aberto);
+    salvarPainelAberto(aberto);
+  };
+  const abrirPerfil = () => {
+    if (telaLarga) definirPainel(true);
+    else setGavetaDe(conversationId);
+  };
+  const fecharPerfil = () => {
+    if (telaLarga) definirPainel(false);
+    else setGavetaDe(null);
+  };
+  const alternarPerfil = () => (perfilVisivel ? fecharPerfil() : abrirPerfil());
+
+  // Esc fecha a gaveta — mas só quando nada está aberto por cima dela.
+  useEffect(() => {
+    if (!gavetaAberta || segurancaAberta || denunciaAberta || confirmacao) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') setGavetaDe(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [gavetaAberta, segurancaAberta, denunciaAberta, confirmacao]);
+
+  // Desfazer match e bloquear: a mesma rota (encerra para os dois lados e o
+  // par não se vê mais na Descoberta); muda só o texto para quem usa.
+  const encerrarConversa = async () => {
+    const tipo = confirmacao;
+    const alvo = activeChat;
+    if (!tipo || !alvo || encerrando) return;
+    setEncerrando(true);
+    encerradasPorMim.current.add(String(alvo.id));
+    try {
+      await api.delete(`/conversas/${alvo.id}/match`);
+      setConversations((prev) => prev.filter((c) => String(c.id) !== String(alvo.id)));
+      setConfirmacao(null);
+      setGavetaDe(null);
+      navigate('/chat', { replace: true });
+      mostrarAviso(tipo === 'block' ? `Você bloqueou ${alvo.name}.` : `Match com ${alvo.name} desfeito.`);
+    } catch (err) {
+      encerradasPorMim.current.delete(String(alvo.id));
+      console.error('Encerrar conversa:', err?.response?.status, err?.response?.data);
+      mostrarAviso(err?.response?.data?.error || 'Não foi possível concluir agora. Tente de novo.');
+    } finally {
+      setEncerrando(false);
+    }
+  };
+
+  // Denúncia: o mesmo fluxo da Descoberta (POST /api/denunciar).
+  const enviarDenuncia = async (reportedId, reason) => {
+    try {
+      await api.post('/denunciar', { reported_id: reportedId, reason, description: '' });
+      mostrarAviso('Denúncia enviada. Nossa equipe vai analisar o perfil.');
+    } catch (err) {
+      console.error('Denúncia:', err?.response?.status, err?.response?.data);
+      mostrarAviso(err?.response?.data?.error || 'Não foi possível enviar a denúncia agora.');
+    } finally {
+      setDenunciaAberta(false);
+    }
+  };
+
+  const opcoesDeSeguranca = activeChat ? [
+    {
+      key: 'report', label: `Denunciar ${activeChat.name}`, Icon: Flag,
+      description: 'Conte o motivo; a equipe do Openest analisa cada denúncia',
+      onSelect: () => setDenunciaAberta(true),
+    },
+    {
+      key: 'block', label: `Bloquear ${activeChat.name}`, Icon: Ban, destructive: true,
+      description: 'Encerra a conversa e vocês não se veem mais',
+      onSelect: () => setConfirmacao('block'),
+    },
+  ] : [];
+
+  const renderPainel = (variant) => (
+    <ProfilePanel
+      id="chat-profile-panel"
+      variant={variant}
+      profile={activeChat?.other_user}
+      fallback={{ name: activeChat?.name, avatar: activeChat?.avatar }}
+      paused={perfilPausado}
+      onClose={fecharPerfil}
+      onUnmatch={() => setConfirmacao('unmatch')}
+      onSafety={() => setSegurancaAberta(true)}
+    />
+  );
+
   const visiveis = useMemo(() => {
     const termo = normalizar(searchQuery);
     return termo ? conversations.filter((c) => normalizar(c.name).includes(termo)) : conversations;
@@ -548,7 +714,7 @@ const Chat = () => {
   const temRascunho = newMessage.length > 0;
 
   return (
-    <div className={`chat-page ${conversationId ? 'has-active' : ''}`}>
+    <div className={`chat-page ${conversationId ? 'has-active' : ''} ${mostrarColuna ? 'has-profile' : ''}`}>
       <aside className="chat-sidebar" aria-label="Conversas">
         <header className="chat-sidebar__header">
           <button type="button" className="icon-btn" onClick={() => navigate('/discovery')} aria-label="Voltar para Descobrir">
@@ -598,17 +764,38 @@ const Chat = () => {
               <button type="button" className="icon-btn chat-header__back" onClick={() => navigate('/chat')} aria-label="Voltar para conversas">
                 <ArrowLeft size={20} aria-hidden="true" />
               </button>
-              <Avatar src={activeChat.avatar ?? activeChat.img} name={activeChat.name} size={40} />
-              <div className="chat-header__info">
-                <h2>{activeChat.name}</h2>
-                {isOtherUserTyping ? (
-                  <span className="chat-header__status is-typing">digitando…</span>
-                ) : !isConnected ? (
-                  <span className="chat-header__status"><span className="dot-warning" aria-hidden="true" /> Reconectando…</span>
-                ) : null}
-              </div>
+              {/* Toque no contato abre o perfil (coluna no desktop, gaveta no resto). */}
+              <button
+                type="button"
+                className="chat-header__contact"
+                onClick={abrirPerfil}
+                aria-label={`Ver perfil de ${activeChat.name}`}
+                data-testid="chat-header-contact"
+              >
+                <Avatar src={activeChat.avatar ?? activeChat.img} name={activeChat.name} size={40} />
+                <span className="chat-header__info">
+                  <span className="chat-header__name">{activeChat.name}</span>
+                  {isOtherUserTyping ? (
+                    <span className="chat-header__status is-typing">digitando…</span>
+                  ) : !isConnected ? (
+                    <span className="chat-header__status"><span className="dot-warning" aria-hidden="true" /> Reconectando…</span>
+                  ) : null}
+                </span>
+              </button>
               <button type="button" className="icon-btn" onClick={() => setShowSchedule(true)} aria-label="Agendar encontro">
                 <CalendarDays size={20} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className={`icon-btn ${perfilVisivel ? 'is-active' : ''}`}
+                onClick={alternarPerfil}
+                aria-label={perfilVisivel ? 'Recolher perfil' : 'Ver perfil'}
+                title={perfilVisivel ? 'Recolher perfil' : 'Ver perfil'}
+                aria-expanded={perfilVisivel}
+                aria-controls="chat-profile-panel"
+                data-testid="chat-profile-toggle"
+              >
+                {perfilVisivel ? <PanelRightClose size={20} aria-hidden="true" /> : <PanelRightOpen size={20} aria-hidden="true" />}
               </button>
             </header>
 
@@ -631,8 +818,6 @@ const Chat = () => {
               ) : null}
               <div ref={endRef} />
             </div>
-
-            {aviso ? <div className="chat-toast" role="status">{aviso}</div> : null}
 
             <footer className="composer">
               {replyTo ? (
@@ -691,8 +876,55 @@ const Chat = () => {
         )}
       </main>
 
+      {/* 3ª coluna (desktop): perfil de quem está na conversa */}
+      {mostrarColuna ? renderPainel('column') : null}
+
+      {/* Telas menores: o mesmo painel, em gaveta por cima do chat */}
+      {gavetaAberta ? (
+        <div className="profile-drawer" onClick={fecharPerfil} data-testid="profile-drawer">
+          <div
+            className="profile-drawer__sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Perfil de ${activeChat.name}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {renderPainel('drawer')}
+          </div>
+        </div>
+      ) : null}
+
+      {aviso ? <div className="chat-toast" role="status">{aviso}</div> : null}
+
       <Sheet open={attachOpen} onClose={() => setAttachOpen(false)} title="Enviar" options={anexos} testId="attachment-sheet" />
       <Sheet open={!!actionMessage} onClose={() => setActionMessage(null)} title="Mensagem" options={acoesDaMensagem} testId="message-actions" />
+      <Sheet
+        open={segurancaAberta && !!activeChat}
+        onClose={() => setSegurancaAberta(false)}
+        title="Segurança"
+        options={opcoesDeSeguranca}
+        testId="safety-sheet"
+      />
+      <ReportModal
+        isOpen={denunciaAberta && !!activeChat}
+        onClose={() => setDenunciaAberta(false)}
+        targetUser={activeChat ? { id: activeChat.other_user_id, name: activeChat.name, img: activeChat.avatar || null } : null}
+        onSubmitReport={enviarDenuncia}
+      />
+      <ConfirmDialog
+        open={!!confirmacao && !!activeChat}
+        Icon={confirmacao === 'block' ? Ban : HeartCrack}
+        title={confirmacao === 'block'
+          ? `Bloquear ${activeChat?.name}?`
+          : `Desfazer o match com ${activeChat?.name}?`}
+        message={confirmacao === 'block'
+          ? `A conversa será encerrada para vocês dois, e ${activeChat?.name} não poderá mais falar com você nem ver seu perfil na Descoberta.`
+          : 'A conversa e todas as mensagens serão apagadas para vocês dois, e vocês não vão mais aparecer um para o outro. Não dá para voltar atrás.'}
+        confirmLabel={confirmacao === 'block' ? 'Bloquear' : 'Desfazer match'}
+        busy={encerrando}
+        onConfirm={encerrarConversa}
+        onCancel={() => setConfirmacao(null)}
+      />
 
       {previewFile ? <ImagePreviewModal file={previewFile} onClose={() => setPreviewFile(null)} onSend={enviarFoto} /> : null}
       {viewer ? <ViewOnceViewer url={viewer.url} caption={viewer.caption} onClose={() => setViewer(null)} /> : null}
