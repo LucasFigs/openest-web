@@ -240,3 +240,31 @@
 @media (max-width: 760px) {
   .discovery-main { padding: 14px 14px 84px; }
 }
+
+/* ★ Super Match: âmbar enquanto houver cota; badge "1/2" no canto. */
+.super-btn {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border: 1.5px solid #f59e0b;
+  background: var(--color-surface);
+  color: #f59e0b;
+}
+.super-btn:hover:not(:disabled) { background: color-mix(in srgb, #f59e0b 12%, var(--color-surface)); }
+.super-btn.is-empty { border-color: var(--color-border); color: var(--color-text-tertiary); }
+.super-btn__badge {
+  position: absolute;
+  top: -8px;
+  right: -12px;
+  min-width: 30px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  border: 2px solid var(--color-background);
+  background: #f59e0b;
+  color: #1f1300;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 16px;
+}
+.super-btn.is-empty .super-btn__badge { background: var(--color-text-tertiary); color: var(--color-background); }

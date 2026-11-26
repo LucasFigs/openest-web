@@ -125,7 +125,7 @@ export default function NotificationListener() {
       else refreshLikesCount();
       const nome = payload.fromUser?.name || 'Alguém';
       showToast({
-        name: `${nome} curtiu seu perfil!`,
+        name: payload.isSuper ? `${nome} te deu um Super Match! ★` : `${nome} curtiu seu perfil!`,
         message: payload.communityName ? `Pela comunidade ${payload.communityName} · clique para ver` : 'Clique para ver e dar Match de volta',
         avatar: payload.fromUser?.avatar || null,
         isMatch: true,

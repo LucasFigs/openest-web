@@ -4,7 +4,7 @@
 // Passar (X) e Dar Match (♥). Atualiza sozinha ao chegar uma curtida nova.
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Heart, Images, Loader2, UsersRound, X } from 'lucide-react';
+import { Heart, Images, Loader2, Star, UsersRound, X } from 'lucide-react';
 import { AuthContext } from '../../contexts/AuthContext';
 import AppSidebar from '../../components/AppSidebar/AppSidebar';
 import MemberProfileModal from '../../components/MemberProfile/MemberProfileModal';
@@ -35,7 +35,8 @@ export default function Likes() {
 
   const carregar = useCallback(() => {
     likesService.received()
-      .then(({ likes: lista }) => { setLikes(lista); setEstado({ loading: false, erro: '' }); })
+      // ★ Super Match fixo no topo (a API já ordena; aqui é a garantia).
+      .then(({ likes: lista }) => { setLikes([...lista.filter((l) => l.is_super), ...lista.filter((l) => !l.is_super)]); setEstado({ loading: false, erro: '' }); })
       .catch((err) => setEstado({ loading: false, erro: mensagemDeErro(err, 'Não foi possível carregar as curtidas.') }));
   }, []);
 
@@ -69,7 +70,7 @@ export default function Likes() {
     try {
       const r = await likesService.like(like.id, origem(like));
       tirar(like.id);
-      if (r?.matched) setMatch({ like, conversationId: r.conversationId ?? r.match?.conversationId ?? null });
+      if (r?.matched) setMatch({ like, conversationId: r.conversationId ?? r.match?.conversationId ?? null, isSuperMatch: Boolean(r.isSuperMatch || like.is_super) });
     } catch (err) {
       mostrarAviso(mensagemDeErro(err));
     } finally {
@@ -98,7 +99,10 @@ export default function Likes() {
         ) : (
           <ul className="likes-grid">
             {likes.map((like) => (
-              <li key={like.id} className="like-card" data-testid={`like-${like.id}`}>
+              <li key={like.id} className={`like-card ${like.is_super ? 'is-super' : ''}`} data-testid={`like-${like.id}`}>
+                {like.is_super ? (
+                  <span className="like-card__super" data-testid={`like-super-${like.id}`}><Star size={12} fill="currentColor" aria-hidden="true" /> Super Match</span>
+                ) : null}
                 <button type="button" className="like-card__photo" onClick={() => setPerfil(like)} aria-label={`Ver fotos de ${like.name}`} data-testid={`like-photos-${like.id}`}>
                   {like.avatar ? <img src={like.avatar} alt="" /> : <Avatar name={like.name} size={96} />}
                   {like.photos?.length > 1 ? <span className="like-card__count"><Images size={12} aria-hidden="true" /> {like.photos.length}</span> : null}
@@ -141,6 +145,7 @@ export default function Likes() {
 
       <MatchCelebrationModal
         open={!!match}
+        isSuperMatch={Boolean(match?.isSuperMatch)}
         other={{ name: match?.like?.name, avatar: match?.like?.avatar }}
         onOpenChat={match?.conversationId != null ? () => navigate(`/chat/${match.conversationId}`) : undefined}
         onClose={() => setMatch(null)}

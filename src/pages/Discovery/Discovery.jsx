@@ -9,10 +9,11 @@ import Loading from '../../components/Loading/Loading';
 import Filters from '../../components/Filters/Filters';
 import MatchCelebrationModal from '../../components/MatchCelebration/MatchCelebrationModal';
 import { avisar, mensagemDaApi } from '../../services/feedback';
+import likesService, { SUPER_QUOTA_PADRAO, avisoLimiteSuper } from '../../services/likesService';
 import ReportModal from '../../components/ReportModal/ReportModal';
 import AppSidebar from '../../components/AppSidebar/AppSidebar';
 import SwipeCard from './SwipeCard';
-import { BadgeCheck, Heart, RotateCcw, SlidersHorizontal, Sparkles, User, Users, X } from 'lucide-react';
+import { BadgeCheck, Heart, RotateCcw, SlidersHorizontal, Sparkles, Star, User, Users, X } from 'lucide-react';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 const cloudinaryUrl = (publicIdOrUrl, opts = {}) => {
@@ -87,6 +88,10 @@ const Discovery = () => {
     distance: 50, ageRange: [18, 40], relationshipStatus: [], interests: [],
   });
   const [showMatch,          setShowMatch]        = useState(false);
+  // Super Match (★): 2 a cada 24h; os perfis marcados saem pelo mesmo
+  // caminho do ♥ e são registrados com isSuper.
+  const [superQuota, setSuperQuota] = useState(SUPER_QUOTA_PADRAO);
+  const superIds = useRef(new Set());
   const [notificationBadge,  setNotificationBadge] = useState(0);
   const [isReportOpen,       setIsReportOpen]     = useState(false);
 
@@ -199,6 +204,26 @@ const Discovery = () => {
     const alvo = current;
     if (!alvo) return;
     next();
+    if (direcao === 'like' && superIds.current.has(alvo.id)) {
+      superIds.current.delete(alvo.id);
+      try {
+        const r = await likesService.superLike(alvo.id);
+        if (r?.superQuota) setSuperQuota((q) => ({ ...q, ...r.superQuota }));
+        if (r?.matched) {
+          setMatchProfile({ ...alvo, conversationId: r.conversationId ?? r.match?.conversationId ?? null, isSuperMatch: true });
+          setShowMatch(true);
+        }
+      } catch (err) {
+        if (err?.response?.status === 429) {
+          const dados = err.response.data || {};
+          setSuperQuota((q) => ({ ...q, ...(dados.superQuota || {}), remaining: 0, nextResetAt: dados.nextResetAt ?? q.nextResetAt }));
+          avisar.info(avisoLimiteSuper(dados.nextResetAt));
+        } else {
+          avisar.erro(mensagemDaApi(err, 'Não foi possível enviar o Super Match.'));
+        }
+      }
+      return;
+    }
     if (direcao === 'like') {
       try {
         const { data } = await api.post(`/curtir/${alvo.id}`);
@@ -222,6 +247,25 @@ const Discovery = () => {
       }
     }
   }, [current, next]);
+
+  // Cota de Super Match ao abrir a tela.
+  useEffect(() => {
+    likesService.superQuota().then(setSuperQuota).catch(() => {});
+  }, []);
+
+  // ★: com cota, envia o Super Match do perfil atual (mesma saída do ♥);
+  // sem cota, avisa no tema quanto falta para recarregar.
+  const enviarSuperMatch = () => {
+    if (!current) return;
+    if (superQuota.remaining <= 0) {
+      avisar.info(avisoLimiteSuper(superQuota.nextResetAt));
+      return;
+    }
+    superIds.current.add(current.id);
+    setSuperQuota((q) => ({ ...q, used: q.used + 1, remaining: Math.max(0, q.remaining - 1) }));
+    avisar.sucesso('Super Match enviado! ★');
+    swipeRef.current?.swipe('like');
+  };
 
   // Setas ← / → do teclado fazem o mesmo que os botões.
   useEffect(() => {
@@ -382,7 +426,9 @@ const Discovery = () => {
             )}
           </div>
 
-          <div className="actions-footer">
+          {/* Some com a pilha vazia (nada para passar/curtir). */}
+          {current ? (
+          <div className="actions-footer" data-testid="discovery-actions">
             <Motion.button
               whileTap={{ scale: 0.9 }}
               className="circle-btn x-btn"
@@ -395,6 +441,17 @@ const Discovery = () => {
             </Motion.button>
             <Motion.button
               whileTap={{ scale: 0.9 }}
+              className={`circle-btn super-btn ${superQuota.remaining > 0 ? '' : 'is-empty'}`}
+              onClick={enviarSuperMatch}
+              aria-label={`Super Match. ${superQuota.remaining} de ${superQuota.limit} disponíveis`}
+              title="Super Match (2 a cada 24h)"
+              data-testid="btn-superlike"
+            >
+              <Star size={24} fill="currentColor" aria-hidden="true" />
+              <span className="super-btn__badge" data-testid="super-quota-badge">{superQuota.remaining}/{superQuota.limit}</span>
+            </Motion.button>
+            <Motion.button
+              whileTap={{ scale: 0.9 }}
               className="circle-btn heart-btn"
               onClick={() => swipeRef.current?.swipe('like')}
               disabled={!current}
@@ -404,6 +461,7 @@ const Discovery = () => {
               <Heart size={28} fill="currentColor" aria-hidden="true" />
             </Motion.button>
           </div>
+          ) : null}
         </div>
 
         <Filters
@@ -416,6 +474,7 @@ const Discovery = () => {
         {/* "É um Match!" — o mesmo modal de Quem curtiu você e Comunidades. */}
         <MatchCelebrationModal
           open={showMatch}
+          isSuperMatch={Boolean(matchProfile?.isSuperMatch)}
           other={{ name: matchProfile?.name, avatar: matchProfile?.img?.[0] }}
           onOpenChat={() => {
             const conversa = matchProfile?.conversationId;

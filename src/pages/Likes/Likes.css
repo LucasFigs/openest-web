@@ -159,3 +159,26 @@
 @media (max-width: 700px) {
   .likes-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
 }
+
+/* ★ Super Match: fixo no topo, borda âmbar, fundo levemente dourado e selo. */
+.like-card { position: relative; }
+.like-card.is-super {
+  border: 1.5px solid #f59e0b;
+  background: color-mix(in srgb, #f59e0b 9%, var(--color-surface));
+  box-shadow: 0 0 0 3px color-mix(in srgb, #f59e0b 18%, transparent);
+}
+.like-card__super {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #f59e0b;
+  color: #1f1300;
+  font-size: 11px;
+  font-weight: 800;
+}

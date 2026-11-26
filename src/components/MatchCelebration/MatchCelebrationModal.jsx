@@ -3,14 +3,14 @@
 // Usado em Quem curtiu você, no perfil de membro e no chat de grupo.
 import React, { useContext, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Heart, MessageCircle } from 'lucide-react';
+import { Heart, MessageCircle, Star } from 'lucide-react';
 import { AuthContext } from '../../contexts/AuthContext';
 import { Avatar } from '../../pages/Chat/components/ChatBits';
 import { getUserAvatar } from '../../utils/avatar';
 import './MatchCelebrationModal.css';
 
 
-function Celebracao({ other = {}, onOpenChat, onClose }) {
+function Celebracao({ other = {}, onOpenChat, onClose, isSuperMatch = false }) {
   const { user } = useContext(AuthContext);
   const nome = other.name || 'essa pessoa';
 
@@ -44,6 +44,11 @@ function Celebracao({ other = {}, onOpenChat, onClose }) {
           </span>
           <span className="match-celebration__heart" aria-hidden="true"><Heart size={20} fill="currentColor" /></span>
         </div>
+        {isSuperMatch ? (
+          <span className="match-celebration__super" data-testid="match-celebration-super">
+            <Star size={13} fill="currentColor" aria-hidden="true" /> Super Match
+          </span>
+        ) : null}
         <h2>É um Match!</h2>
         <p>Você e <strong>{nome}</strong> curtiram um ao outro. Agora vocês já podem conversar no privado.</p>
         {onOpenChat ? (
