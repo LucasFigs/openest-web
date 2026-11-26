@@ -10,6 +10,7 @@ import { Check, Heart, Loader2, MessageCircle, Users, X } from 'lucide-react';
 import ProfileStories from '../../pages/Chat/components/ProfileStories';
 import '../../pages/Chat/components/ProfilePanel.css';
 import likesService, { acaoDaRelacao, enviarCurtida, mensagemDeErro } from '../../services/likesService';
+import MatchCelebrationModal from '../MatchCelebration/MatchCelebrationModal';
 import './MemberProfileModal.css';
 
 const ICONES = { like: Heart, like_back: Heart, sent: Check, chat: MessageCircle };
@@ -20,6 +21,7 @@ function Conteudo({ userId, name, communityId, communityName, onClose, onRelatio
   const [relacao, setRelacao] = useState(null);
   const [enviando, setEnviando] = useState(false);
   const [aviso, setAviso] = useState(null); // { texto, erro }
+  const [celebrar, setCelebrar] = useState(false); // "É um Match!" por cima do perfil
 
   useEffect(() => {
     let ativo = true;
@@ -66,6 +68,7 @@ function Conteudo({ userId, name, communityId, communityName, onClose, onRelatio
           ? `É um Match com ${nome}! Agora vocês podem conversar no privado.`
           : 'Curtida enviada! O usuário será notificado.',
       });
+      if (nova.relationshipWithMe === 'matched') setCelebrar(true);
     } catch (err) {
       setAviso({ texto: mensagemDeErro(err), erro: true });
     } finally {
@@ -124,6 +127,12 @@ function Conteudo({ userId, name, communityId, communityName, onClose, onRelatio
           ) : null}
         </div>
       </div>
+      <MatchCelebrationModal
+        open={celebrar}
+        other={{ name: nome, avatar: perfil?.avatar || perfil?.photos?.[0] }}
+        onOpenChat={relacao?.conversationId != null ? () => { setCelebrar(false); onClose?.(); navigate(`/chat/${relacao.conversationId}`); } : undefined}
+        onClose={() => setCelebrar(false)}
+      />
     </div>,
     document.body,
   );

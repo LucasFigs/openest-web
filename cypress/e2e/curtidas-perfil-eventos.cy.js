@@ -77,6 +77,10 @@ describe('Curtidas, perfil de membro e confirmados', () => {
     cy.get('.community-hero__members').click();
     cy.get(`[data-testid=member-${BIA.id}]`).click();
     cy.get('[data-testid=member-profile-action-like_back]').should('contain', 'Curtir de volta (Dar Match)').click();
+    // "É um Match!" por cima do perfil; "Depois" fecha só ele.
+    cy.get('[data-testid=match-celebration]').should('contain', 'É um Match!');
+    cy.get('[data-testid=match-later]').click();
+    cy.get('[data-testid=match-celebration]').should('not.exist');
     cy.get('[data-testid=member-profile-feedback]').should('contain', 'É um Match com Bia Lima!');
     cy.get('[data-testid=member-profile-action-chat]').should('contain', 'Abrir chat privado').click();
     cy.location('pathname').should('eq', '/chat/40');
@@ -107,8 +111,13 @@ describe('Curtidas, perfil de membro e confirmados', () => {
 
     cy.get(`[data-testid=like-match-${BIA.id}]`).click();
     cy.wait('@interagir').its('request.body').should('deep.include', { targetUserId: BIA.id, type: 'like', source: 'community', communityId: 7 });
-    cy.get('[data-testid=likes-match]').should('contain', 'É um Match!');
-    cy.get('[data-testid=likes-open-chat]').click();
+    cy.get('[data-testid=match-celebration]')
+      .should('contain', 'É um Match!')
+      .and('contain', 'Você e Bia Lima curtiram um ao outro. Agora vocês já podem conversar no privado.');
+    cy.get('[data-testid=match-celebration-me]').should('be.visible');
+    cy.get('[data-testid=match-celebration-other]').should('be.visible');
+    cy.get('[data-testid=match-later]').should('contain', 'Depois');
+    cy.get('[data-testid=match-open-chat]').should('contain', 'Abrir chat').click();
     cy.location('pathname').should('eq', '/chat/41');
   });
 
@@ -165,5 +174,28 @@ describe('Curtidas, perfil de membro e confirmados', () => {
     cy.get('[data-testid=event-going-comm-90]').should('contain', 'Vão: Você e Regis Lindão');
     cy.get('[data-testid=event-confirm-match-1]').should('contain', 'Aguardando resposta de Bia Lima').click();
     cy.get('[data-testid=who-is-going]').should('contain', 'Participantes').and('contain', 'Aguardando');
+  });
+
+  it('Encontros: só convites reais; subtítulo novo; convite pendente com data proposta', () => {
+    const daqui2dias = new Date(Date.now() + 2 * 86400000).toISOString();
+    cy.intercept('GET', '**/api/events/meus-encontros*', [{
+      id: 'convite-12', titulo: 'Jantar', data_encontro: daqui2dias, local: 'Recife Antigo', matchId: 40, matchName: 'Bia Lima',
+      fotos: [], tipo: 'convite', otherUserId: BIA.id, confirmation: 'waiting_them', confirmedCount: 1,
+      participants: [{ id: 'u-me', name: 'Teste Tres', is_me: true, status: 'confirmed' }, { id: BIA.id, name: 'Bia Lima', is_me: false, status: 'pending' }],
+    }]);
+    cy.intercept('DELETE', '**/api/events/cancelar/convite-12', { success: true, tipo: 'convite', status: 'cancelado' }).as('cancelar');
+    cy.visit(`${APP}/events`, { onBeforeLoad: sessao });
+
+    cy.contains('Seus encontros e eventos confirmados');
+    cy.contains('Matches e encontros marcados').should('not.exist');
+    cy.get('[aria-label="Encontro com Bia Lima"]')
+      .should('contain', 'Convite enviado')
+      .and('contain', 'Recife Antigo')
+      .and('not.contain', 'Data a combinar')
+      .and('contain', 'Aguardando resposta de Bia Lima');
+    cy.on('window:confirm', (texto) => { expect(texto).to.contain('O match continua'); return true; });
+    cy.contains('button', 'Cancelar convite').click();
+    cy.wait('@cancelar');
+    cy.get('[aria-label="Encontro com Bia Lima"]').should('not.exist');
   });
 });

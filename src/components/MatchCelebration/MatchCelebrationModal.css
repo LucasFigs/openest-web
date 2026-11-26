@@ -1,0 +1,89 @@
+/* "É um Match!" — acima de tudo (perfil de membro usa 1100). */
+.match-celebration-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.78);
+  animation: match-celebration-fade 0.2s ease-out;
+}
+.match-celebration {
+  width: min(380px, 100%);
+  padding: 32px 24px 22px;
+  border-radius: 24px;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 45%, transparent);
+  background: var(--color-surface-elevated, var(--color-surface));
+  color: var(--color-text-primary);
+  text-align: center;
+  box-shadow: var(--shadow-lg);
+  animation: match-celebration-pop 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.25);
+}
+.match-celebration__photos {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  margin-bottom: 18px;
+}
+.match-celebration__photo {
+  display: inline-flex;
+  border-radius: 50%;
+  border: 3px solid var(--color-primary);
+  background: var(--color-surface-elevated, var(--color-surface));
+}
+.match-celebration__photo.is-left { margin-right: -14px; transform: rotate(-6deg); }
+.match-celebration__photo.is-right { margin-left: -14px; transform: rotate(6deg); }
+.match-celebration__heart {
+  position: absolute;
+  left: 50%;
+  bottom: -10px;
+  transform: translateX(-50%);
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 3px solid var(--color-surface-elevated, var(--color-surface));
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.match-celebration h2 {
+  margin: 10px 0 6px;
+  font-size: 1.75rem;
+}
+.match-celebration p {
+  margin: 0 0 20px;
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+}
+.match-celebration p strong { color: var(--color-text-primary); }
+.match-celebration__primary,
+.match-celebration__secondary {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.match-celebration__primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.match-celebration__primary:hover { background: var(--color-primary-pressed); }
+.match-celebration__secondary {
+  margin-top: 10px;
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text-secondary);
+}
+.match-celebration__secondary:hover { color: var(--color-text-primary); }
+
+@keyframes match-celebration-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes match-celebration-pop { from { opacity: 0; transform: scale(0.86); } to { opacity: 1; transform: scale(1); } }
