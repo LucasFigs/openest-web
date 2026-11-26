@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import socket from '../../services/socket';
 import { rotaComunidade } from '../../pages/Communities/communityRoutes';
+import { refreshLikesCount, setLikesCount } from '../../services/likesService';
 
 // Front-1 — Banner/toast de notificação estilo Instagram para o WEB.
 // Escuta os eventos de socket `notification` (nova mensagem) e `new_match`
@@ -117,13 +118,34 @@ export default function NotificationListener() {
       });
     }
 
+    // Curtida recebida (sem match ainda): atualiza o contador da barra lateral
+    // e mostra o toast; o clique abre "Quem curtiu você".
+    function onLikeReceived(payload = {}) {
+      if (payload.count != null) setLikesCount(payload.count);
+      else refreshLikesCount();
+      const nome = payload.fromUser?.name || 'Alguém';
+      showToast({
+        name: `${nome} curtiu seu perfil!`,
+        message: payload.communityName ? `Pela comunidade ${payload.communityName} · clique para ver` : 'Clique para ver e dar Match de volta',
+        avatar: payload.fromUser?.avatar || null,
+        isMatch: true,
+        path: '/likes',
+      });
+    }
+    // Virou match: a pessoa sai de "Quem curtiu você".
+    const onMatchCount = () => refreshLikesCount();
+
     socket.on('notification', onNotification);
+    socket.on('new_like_received', onLikeReceived);
+    socket.on('new_match', onMatchCount);
     socket.on('new_match', onNewMatch);
     socket.on('new_message', onNewMessage);
     socket.on('community_added', onCommunityAdded);
     socket.on('community_join_request', onCommunityJoinRequest);
     return () => {
       socket.off('notification', onNotification);
+      socket.off('new_like_received', onLikeReceived);
+      socket.off('new_match', onMatchCount);
       socket.off('new_match', onNewMatch);
       socket.off('new_message', onNewMessage);
       socket.off('community_added', onCommunityAdded);

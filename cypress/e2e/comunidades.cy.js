@@ -87,7 +87,7 @@ describe('Comunidades', () => {
 
     const ordem = [];
     cy.get('.app-sidebar__nav .app-sidebar__item').each(($b) => { ordem.push($b.attr('aria-label')); }).then(() => {
-      expect(ordem).to.deep.equal(['Descobrir', 'Conversas', 'Encontros', 'Comunidades']);
+      expect(ordem).to.deep.equal(['Descobrir', 'Conversas', 'Encontros', 'Comunidades', 'Quem curtiu você']);
     });
     cy.get('[aria-label="Comunidades"]').should('have.attr', 'aria-current', 'page');
   });

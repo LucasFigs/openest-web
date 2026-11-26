@@ -1,11 +1,13 @@
 // Modais das Comunidades: criar comunidade (com Matches), adicionar Matches,
 // novo grupo, novo evento e participantes (com pedidos de entrada).
 // Cada modal só monta o conteúdo quando abre: o formulário sempre começa limpo.
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  Check, Globe, ImagePlus, Loader2, Lock, Search, ShieldCheck, UserCheck, UserPlus, UserX, X,
+  Check, ChevronRight, Globe, ImagePlus, Loader2, Lock, Search, ShieldCheck, UserCheck, UserPlus, UserX, X,
 } from 'lucide-react';
+import { AuthContext } from '../../contexts/AuthContext';
+import MemberProfileModal from '../../components/MemberProfile/MemberProfileModal';
 import { Avatar } from '../Chat/components/ChatBits';
 import { ProfileBadge } from './communityBits';
 import { paraInputDataHora } from './communityUtils';
@@ -431,6 +433,10 @@ export function CreateEventModal({ open, ...props }) {
 
 // ── Participantes (+ pedidos de entrada para admins) ──────────────────────
 function MembersContent({ community, onClose, onChanged }) {
+  const { user } = useContext(AuthContext);
+  const meuId = user?.id ? String(user.id) : '';
+  // Clicar num participante abre o perfil dele (Stories + Curtir / Dar Match).
+  const [perfil, setPerfil] = useState(null);
   const [estado, setEstado] = useState({ loading: true, members: [], requests: [] });
   const [versao, setVersao] = useState(0);
   const [ocupado, setOcupado] = useState(null);
@@ -487,16 +493,37 @@ function MembersContent({ community, onClose, onChanged }) {
       <section className="members-section" aria-label="Participantes">
         <h3>{estado.loading ? 'Carregando…' : `${estado.members.length} participante${estado.members.length === 1 ? '' : 's'}`}</h3>
         <ul className="members-list">
-          {estado.members.map((m) => (
-            <li key={m.id} className="member-row">
-              <Avatar src={m.avatar} name={m.name} size={40} />
-              <span className="member-row__texts"><strong>{m.name}</strong><ProfileBadge label={m.relationship_label} /></span>
-              {m.role === 'admin' ? <span className="community-chip community-chip--accent">Admin</span> : null}
-            </li>
-          ))}
+          {estado.members.map((m) => {
+            const souEu = String(m.id) === meuId;
+            const conteudo = (
+              <>
+                <Avatar src={m.avatar} name={m.name} size={40} />
+                <span className="member-row__texts"><strong>{souEu ? `${m.name} (você)` : m.name}</strong><ProfileBadge label={m.relationship_label} /></span>
+                {m.role === 'admin' ? <span className="community-chip community-chip--accent">Admin</span> : null}
+              </>
+            );
+            return (
+              <li key={m.id} className="member-row">
+                {souEu ? conteudo : (
+                  <button type="button" className="member-row__open" onClick={() => setPerfil(m)} data-testid={`member-${m.id}`} aria-label={`Ver perfil de ${m.name}`}>
+                    {conteudo}
+                    <ChevronRight size={16} aria-hidden="true" className="member-row__chevron" />
+                  </button>
+                )}
+              </li>
+            );
+          })}
         </ul>
       </section>
       {erro ? <p className="community-form__error" role="alert">{erro}</p> : null}
+      <MemberProfileModal
+        open={!!perfil}
+        userId={perfil?.id}
+        name={perfil?.name}
+        communityId={community.id}
+        communityName={community.name}
+        onClose={() => setPerfil(null)}
+      />
     </Modal>
   );
 }

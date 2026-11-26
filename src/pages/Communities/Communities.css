@@ -618,3 +618,37 @@ button.community-row:hover { background: var(--color-surface-muted); }
   .community-modal-overlay { align-items: flex-end; padding: 0; }
   .community-modal { max-width: none; max-height: 92vh; border-radius: var(--radius-xl) var(--radius-xl) 0 0; }
 }
+
+/* Participante clicável: abre o perfil (Stories + Curtir / Dar Match). */
+.member-row__open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.member-row__open:hover strong { color: var(--color-accent); }
+.member-row__chevron { color: var(--color-text-tertiary); flex-shrink: 0; }
+
+/* "X confirmados" virou botão: abre a lista "Quem vai". */
+button.community-event__count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+button.community-event__count:disabled { cursor: default; }
+button.community-event__count:not(:disabled):hover { color: var(--color-accent) !important; }
