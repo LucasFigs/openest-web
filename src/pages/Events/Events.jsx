@@ -5,6 +5,8 @@ import {
 } from 'lucide-react';
 import { AvatarStack, ConfirmedPreview, WhoIsGoingModal } from '../../components/ConfirmedUsers/ConfirmedUsers';
 import { frase1a1 } from '../../components/ConfirmedUsers/confirmados';
+import ConfirmDialog from '../Chat/components/ConfirmDialog';
+import { avisar, mensagemDaApi } from '../../services/feedback';
 import AppSidebar from '../../components/AppSidebar/AppSidebar';
 import './Events.css';
 
@@ -68,6 +70,9 @@ const Events = () => {
   const [isModalOpen,   setIsModalOpen]   = useState(false);
   // Lista "Quem vai" (comunidade) ou os dois participantes (1:1).
   const [quemVai,       setQuemVai]       = useState(null);
+  // Card escolhido para desistir (confirmação no tema) e envio em andamento.
+  const [desistindo,    setDesistindo]    = useState(null);
+  const [cancelando,    setCancelando]    = useState(false);
 
   // (removido um relógio que re-renderizava a página a cada segundo sem ser exibido)
 
@@ -99,15 +104,29 @@ const Events = () => {
   // CONVITE pendente só cancela/recusa o convite (o match continua).
   // Só tira o card da tela DEPOIS que a API confirma — se falhar, o card
   // continua lá e o erro aparece, em vez de sumir e voltar no refresh.
-  const handleCancelEvent = async (e, evento) => {
+  // Clique em Desistir/Cancelar/Recusar: confirma num modal do tema (sem window.confirm).
+  const handleCancelEvent = (e, evento) => {
     e.stopPropagation();
-    const pergunta = evento?.tipo === 'comunidade'
-      ? 'Desistir deste evento? Sua presença será cancelada e o evento continua para os outros participantes.'
-      : evento?.tipo === 'convite'
-        ? (evento.confirmation === 'waiting_me' ? 'Recusar este convite? O match continua.' : 'Cancelar o convite enviado? O match continua.')
-        : 'Tem a certeza que deseja cancelar este encontro?';
-    if (!window.confirm(pergunta)) return;
+    setDesistindo(evento);
+  };
+
+  const textoDaDesistencia = (evento) => {
+    if (evento?.tipo === 'comunidade') {
+      return { titulo: 'Desistir deste evento?', texto: 'Sua presença será cancelada e o evento continua para os outros participantes.', botao: 'Desistir' };
+    }
+    if (evento?.tipo === 'convite') {
+      return evento.confirmation === 'waiting_me'
+        ? { titulo: 'Recusar este convite?', texto: 'O match e a conversa continuam.', botao: 'Recusar' }
+        : { titulo: 'Cancelar o convite enviado?', texto: 'O match e a conversa continuam.', botao: 'Cancelar convite' };
+    }
+    return { titulo: 'Cancelar este encontro?', texto: 'O encontro sai da agenda de vocês dois.', botao: 'Cancelar encontro' };
+  };
+
+  const confirmarDesistencia = async () => {
+    const evento = desistindo;
+    if (!evento || cancelando) return;
     const eventId = typeof evento === 'object' ? evento.id : evento;
+    setCancelando(true);
     try {
       await api.delete(`/events/cancelar/${encodeURIComponent(eventId)}`, {
         // Rede de segurança: se o evento já tiver sumido, a API ainda resolve
@@ -116,10 +135,13 @@ const Events = () => {
       });
       setEvents(prev => prev.filter(ev => ev.id !== eventId));
       if (selectedEvent && selectedEvent.id === eventId) setIsModalOpen(false);
+      setDesistindo(null);
     } catch (error) {
       console.error('Erro ao cancelar o encontro:', error);
-      const detalhe = error?.response?.data?.error;
-      alert(detalhe ? `Erro ao cancelar o encontro: ${detalhe}` : 'Erro ao cancelar o encontro. Tente novamente.');
+      setDesistindo(null);
+      avisar.erro(mensagemDaApi(error, 'Erro ao cancelar o encontro. Tente novamente.'));
+    } finally {
+      setCancelando(false);
     }
   };
 
@@ -200,7 +222,7 @@ const Events = () => {
     <div className="events-page">
       <AppSidebar
         user={loggedUser}
-        onReport={() => alert('Para denunciar, abra o perfil do match na tela principal.')}
+        onReport={() => avisar.info('Para denunciar, abra o perfil da pessoa no chat ou no Descobrir.')}
       />
 
       <main className="events-content">
@@ -418,6 +440,17 @@ const Events = () => {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={!!desistindo}
+        title={textoDaDesistencia(desistindo).titulo}
+        message={textoDaDesistencia(desistindo).texto}
+        confirmLabel={textoDaDesistencia(desistindo).botao}
+        cancelLabel="Voltar"
+        busy={cancelando}
+        onConfirm={confirmarDesistencia}
+        onCancel={() => { if (!cancelando) setDesistindo(null); }}
+      />
 
       <WhoIsGoingModal
         open={!!quemVai}

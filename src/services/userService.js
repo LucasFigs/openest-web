@@ -8,6 +8,12 @@ const userService = {
     return response.data;
   },
 
+  // Troca de senha estando logado: { currentPassword, newPassword }.
+  changePassword: async (data) => {
+    const response = await api.patch('/users/change-password', data);
+    return response.data;
+  },
+
   updateProfile: async (data) => {
     const response = await api.put('/users/perfil', data);
     return response.data;

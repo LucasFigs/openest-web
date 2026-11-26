@@ -1,0 +1,44 @@
+/* Aviso no tema do app (claro/escuro): fundo elevado, texto do tema e uma
+   faixa colorida à esquerda indicando sucesso, erro ou informação. */
+.feedback-toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(380px, calc(100vw - 32px));
+  padding: 12px 12px 12px 14px;
+  border-radius: var(--radius-lg, 16px);
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--color-accent);
+  background: var(--color-surface-elevated, var(--color-surface));
+  color: var(--color-text-primary);
+  box-shadow: var(--shadow-lg);
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: left;
+}
+.feedback-toast.is-in { animation: feedback-in 0.2s ease-out; }
+.feedback-toast.is-out { opacity: 0; transition: opacity 0.2s ease; }
+.feedback-toast.is-sucesso { border-left-color: var(--color-success, #2fb36f); }
+.feedback-toast.is-erro { border-left-color: var(--color-danger, #e5484d); }
+.feedback-toast__icon { flex-shrink: 0; color: var(--color-accent); }
+.feedback-toast.is-sucesso .feedback-toast__icon { color: var(--color-success-text); }
+.feedback-toast.is-erro .feedback-toast__icon { color: var(--color-danger-text); }
+.feedback-toast__text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.feedback-toast__close {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.feedback-toast__close:hover { background: var(--color-surface-muted); color: var(--color-text-primary); }
+
+@keyframes feedback-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}

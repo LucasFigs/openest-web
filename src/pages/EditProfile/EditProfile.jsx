@@ -3,7 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { AuthContext } from '../../contexts/AuthContext';
 import { motion as Motion, AnimatePresence } from 'framer-motion';
 import userService from '../../services/userService';
-import { ChevronLeft, ChevronRight, ImageOff, Loader2, Plus, Star, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ImageOff, Loader2, Plus, Star, Trash2, X } from 'lucide-react';
+import ConfirmDialog from '../Chat/components/ConfirmDialog';
+import { avisar, mensagemDaApi } from '../../services/feedback';
 import './EditProfile.css';
 
 const calcularIdade = (birth_date) => {
@@ -48,6 +50,8 @@ const EditProfile = () => {
   const [activePhoto, setActivePhoto] = useState(0);
   const [isLoading,   setIsLoading]   = useState(true);
   const [isSaving,    setIsSaving]    = useState(false);
+  // Foto escolhida para apagar (abre a confirmação no tema do app).
+  const [fotoParaApagar, setFotoParaApagar] = useState(null);
 
   const [formData, setFormData] = useState({
     fullName:           '',
@@ -55,6 +59,7 @@ const EditProfile = () => {
     birth_date:         '',
     bio:                '',
     relationshipStatus: 'individual',
+    gender:             '',
     discreteMode:       false,
   });
 
@@ -70,6 +75,7 @@ const EditProfile = () => {
           birth_date:         data.birth_date         || '',
           bio:                data.bio               || '',
           relationshipStatus: data.status_relacionamento || 'individual',
+          gender:             data.gender            || '',
           discreteMode:       data.modo_discreto     || false,
         });
 
@@ -80,7 +86,7 @@ const EditProfile = () => {
         else if (data.foto_url) setPhotos([data.foto_url]);
       } catch (err) {
         console.error('Erro ao carregar perfil:', err?.response?.status, err?.response?.data);
-        alert('Erro ao carregar dados do perfil.');
+        avisar.erro(mensagemDaApi(err, 'Erro ao carregar dados do perfil.'));
       } finally {
         setIsLoading(false);
       }
@@ -94,15 +100,15 @@ const EditProfile = () => {
 
     const MAX_SIZE_MB = 5;
     if (file.size > MAX_SIZE_MB * 1024 * 1024) {
-      alert(`A imagem deve ter no máximo ${MAX_SIZE_MB}MB.`);
+      avisar.erro(`A imagem deve ter no máximo ${MAX_SIZE_MB}MB.`);
       return;
     }
     if (!file.type.startsWith('image/')) {
-      alert('Selecione um arquivo de imagem válido.');
+      avisar.erro('Selecione um arquivo de imagem válido.');
       return;
     }
     if (photos.length >= MAX_PROFILE_PHOTOS) {
-      alert(`Seu perfil permite no máximo ${MAX_PROFILE_PHOTOS} fotos.`);
+      avisar.info(`Seu perfil permite no máximo ${MAX_PROFILE_PHOTOS} fotos.`);
       return;
     }
 
@@ -129,7 +135,7 @@ const EditProfile = () => {
       }
     } catch (err) {
       console.error('Erro no upload:', err?.code, err?.response?.status, err?.response?.data);
-      if (!enviada) alert(mensagemErroFoto(err, 'adicionar'));
+      if (!enviada) avisar.erro(mensagemErroFoto(err, 'adicionar'));
     } finally {
       setIsSaving(false);
       e.target.value = '';
@@ -154,7 +160,7 @@ const EditProfile = () => {
       aplicarFotos(resp?.user?.photos || nextPhotos, nextActive);
     } catch (err) {
       console.error('Erro ao salvar a ordem das fotos:', err?.response?.status, err?.response?.data);
-      alert('Não foi possível salvar a ordem das fotos.');
+      avisar.erro('Não foi possível salvar a ordem das fotos.');
     } finally {
       setIsSaving(false);
     }
@@ -176,17 +182,19 @@ const EditProfile = () => {
     savePhotoOrder(updated, 0);
   };
 
-  const handleDeletePhoto = async (e, index) => {
+  // Clique no X da foto: pede confirmação (modal no tema, sem window.confirm).
+  const handleDeletePhoto = (e, index) => {
     e.stopPropagation(); // Evita clicar na miniatura sem querer
-
     if (photos.length <= 1) {
-      alert('Seu perfil precisa manter pelo menos uma foto.');
+      avisar.info('Seu perfil precisa manter pelo menos uma foto.');
       return;
     }
+    setFotoParaApagar(index);
+  };
 
-    const confirmar = window.confirm("Tem a certeza que deseja apagar a sua foto de perfil?");
-    if (!confirmar) return;
-
+  const confirmarApagarFoto = async () => {
+    const index = fotoParaApagar;
+    if (index == null) return;
     try {
       setIsSaving(true);
 
@@ -204,10 +212,12 @@ const EditProfile = () => {
       if (activePhoto >= salvas.length) ativa = salvas.length - 1;
       else if (index < activePhoto) ativa = activePhoto - 1;
       aplicarFotos(salvas, ativa);
-
+      setFotoParaApagar(null);
+      avisar.sucesso('Foto apagada.');
     } catch (err) {
       console.error('Erro ao apagar foto:', err?.code, err?.response?.status, err?.response?.data);
-      alert(mensagemErroFoto(err, 'apagar'));
+      setFotoParaApagar(null);
+      avisar.erro(mensagemErroFoto(err, 'apagar'));
     } finally {
       setIsSaving(false);
     }
@@ -231,6 +241,7 @@ const EditProfile = () => {
       birth_date:            formData.birth_date,
       bio:                   formData.bio,
       status_relacionamento: formData.relationshipStatus,
+      gender:                formData.gender.trim() || null,
       modo_discreto:         formData.discreteMode,
       // T021: a ordem da galeria é salva junto do perfil (posição 0 = principal)
       photos,
@@ -238,12 +249,14 @@ const EditProfile = () => {
     };
 
     try {
-      await userService.updateProfile(dataToSave);
-      alert('Perfil atualizado com sucesso!');
+      const resp = await userService.updateProfile(dataToSave);
+      if (resp?.user) updateUser({ name: resp.user.name, photos: resp.user.photos, foto_url: resp.user.foto_url });
+      avisar.sucesso('Perfil atualizado com sucesso!');
       navigate('/discovery');
     } catch (err) {
       console.error('Erro ao salvar:', err?.response?.status, err?.response?.data);
-      alert('Erro ao salvar alterações.');
+      // Mostra o motivo que a API deu (ex.: "O nome não pode ficar vazio.").
+      avisar.erro(mensagemDaApi(err, 'Erro ao salvar alterações.'));
     } finally {
       setIsSaving(false);
     }
@@ -382,6 +395,18 @@ const EditProfile = () => {
             </div>
 
             <div className="input-field-premium">
+              <label htmlFor="edit-gender">Gênero</label>
+              <input
+                id="edit-gender"
+                type="text"
+                maxLength={40}
+                value={formData.gender}
+                onChange={e => setFormData({ ...formData, gender: e.target.value })}
+                placeholder="Ex.: Mulher, Homem, Não-binário"
+              />
+            </div>
+
+            <div className="input-field-premium">
               <label>Biografia</label>
               <textarea
                 value={formData.bio}
@@ -415,6 +440,16 @@ const EditProfile = () => {
 
         </form>
       </div>
+      <ConfirmDialog
+        open={fotoParaApagar != null}
+        Icon={Trash2}
+        title="Apagar esta foto?"
+        message="Ela sai do seu perfil na hora e não aparece mais para ninguém."
+        confirmLabel="Apagar foto"
+        busy={isSaving}
+        onConfirm={confirmarApagarFoto}
+        onCancel={() => { if (!isSaving) setFotoParaApagar(null); }}
+      />
     </Motion.div>
   );
 };
