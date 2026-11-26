@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import socket from '../../services/socket';
+import { rotaComunidade } from '../../pages/Communities/communityRoutes';
 
 // Front-1 — Banner/toast de notificação estilo Instagram para o WEB.
 // Escuta os eventos de socket `notification` (nova mensagem) e `new_match`
@@ -103,7 +104,7 @@ export default function NotificationListener() {
       showToast({
         name: payload.name || 'Comunidade',
         message: 'Você agora faz parte desta comunidade.',
-        path: `/comunidades/${payload.community_id}`,
+        path: rotaComunidade(payload.community_id),
       });
     }
     function onCommunityJoinRequest(payload = {}) {
@@ -112,7 +113,7 @@ export default function NotificationListener() {
         name: payload.name || 'Comunidade',
         message: `${payload.user?.name || 'Alguém'} pediu para entrar.`,
         avatar: payload.user?.avatar || null,
-        path: `/comunidades/${payload.community_id}`,
+        path: rotaComunidade(payload.community_id),
       });
     }
 

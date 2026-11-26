@@ -40,7 +40,7 @@ describe('Comunidades', () => {
     cy.intercept('GET', '**/api/communities/matches', { matches: [BIA, CAIO] });
     cy.intercept('POST', '**/api/communities', { statusCode: 201, body: hub() }).as('criar');
     cy.intercept('GET', '**/api/communities/7', hub());
-    cy.visit(`${APP}/comunidades`, { onBeforeLoad: sessao });
+    cy.visit(`${APP}/communities`, { onBeforeLoad: sessao });
 
     cy.get('[aria-label="Comunidades"]').should('have.attr', 'aria-current', 'page');
     cy.get('[data-testid=new-community]').click();
@@ -52,7 +52,7 @@ describe('Comunidades', () => {
     cy.wait('@criar').its('request.body').should('deep.include', {
       name: 'Casais Liberais', category: 'Casais', privacy: 'approval', initialMemberIds: [BIA.id],
     });
-    cy.location('pathname').should('eq', '/comunidades/7');
+    cy.location('pathname').should('eq', '/communities/7');
     cy.get('[data-testid=community-hub]')
       .should('contain', 'Casais Liberais')
       .and('contain', '2 participantes')
@@ -65,13 +65,51 @@ describe('Comunidades', () => {
     cy.intercept('GET', '**/api/communities/7', hub());
     cy.intercept('GET', '**/api/communities/7/eligible-matches', { can_add: true, matches: [CAIO] });
     cy.intercept('POST', '**/api/communities/7/members/from-matches', { added: [CAIO], already_members: [], member_count: 3 }).as('adicionar');
-    cy.visit(`${APP}/comunidades/7`, { onBeforeLoad: sessao });
+    cy.visit(`${APP}/communities/7`, { onBeforeLoad: sessao });
 
     cy.get('[data-testid=add-matches]').click();
     cy.get(`[data-testid=match-option-${CAIO.id}]`).should('contain', 'Caio Reis').and('contain', 'Casal').click();
     cy.get('[data-testid=add-matches-submit]').click();
     cy.wait('@adicionar').its('request.body').should('deep.equal', { userIds: [CAIO.id] });
     cy.contains('.chat-toast', '1 pessoa adicionada à comunidade.');
+  });
+
+  it('barra lateral: Comunidades logo abaixo de Encontros; URLs antigas redirecionam', () => {
+    cy.intercept('GET', '**/api/communities/7', hub());
+    cy.intercept('GET', '**/api/communities/7/groups/70/messages*', {
+      group: { id: 70, community_id: 7, name: 'Avisos', is_announcement: true }, can_send: true,
+      pagination: { total: 0, page: 1, limit: 30, hasNext: false }, messages: [],
+    });
+    cy.intercept('POST', '**/api/communities/7/groups/70/read', { ok: true });
+    cy.visit(`${APP}/comunidades/7/grupos/70`, { onBeforeLoad: sessao });
+    cy.location('pathname').should('eq', '/communities/7/groups/70');
+    cy.get('[data-testid=community-group-chat]').should('be.visible');
+
+    const ordem = [];
+    cy.get('.app-sidebar__nav .app-sidebar__item').each(($b) => { ordem.push($b.attr('aria-label')); }).then(() => {
+      expect(ordem).to.deep.equal(['Descobrir', 'Conversas', 'Encontros', 'Comunidades']);
+    });
+    cy.get('[aria-label="Comunidades"]').should('have.attr', 'aria-current', 'page');
+  });
+
+  it('Encontros: "Abrir grupo" de um evento de comunidade leva aos eventos dela', () => {
+    const daqui3dias = new Date(Date.now() + 3 * 86400000).toISOString();
+    cy.intercept('GET', '**/api/events/meus-encontros*', [{
+      id: 'comm-90', titulo: 'Festa na praia', data_encontro: daqui3dias, local: 'Boa Viagem',
+      matchId: null, matchName: 'Casais Liberais', fotos: [], bio: '', nota: '',
+      tipo: 'comunidade', communityId: 7, otherUserId: null,
+    }]);
+    cy.intercept('GET', '**/api/communities/7', hub({ events: { next: null, upcoming_count: 1, past_count: 0 } }));
+    cy.intercept('GET', '**/api/communities/7/events*', {
+      upcoming: [{ id: 90, community_id: 7, title: 'Festa na praia', event_date: daqui3dias, location: 'Boa Viagem', description: '', going: true, going_count: 1 }],
+      past: [],
+    });
+    cy.visit(`${APP}/events`, { onBeforeLoad: sessao });
+
+    cy.get('[aria-label="Evento da comunidade Casais Liberais"]').should('contain', 'Comunidade')
+      .contains('button', 'Abrir grupo').click();
+    cy.location('pathname').should('eq', '/communities/7/events');
+    cy.get('[data-testid=community-event-90]').should('contain', 'Festa na praia');
   });
 
   it('membro comum: Avisos só leitura, sem botões de admin', () => {
@@ -86,7 +124,7 @@ describe('Comunidades', () => {
       ],
     });
     cy.intercept('POST', '**/api/communities/7/groups/70/read', { ok: true });
-    cy.visit(`${APP}/comunidades/7/grupos/70`, { onBeforeLoad: sessao });
+    cy.visit(`${APP}/communities/7/groups/70`, { onBeforeLoad: sessao });
 
     cy.get('[data-testid=announcement-readonly]').should('contain', 'Apenas administradores podem enviar mensagens neste canal');
     cy.get('.composer').should('not.exist');

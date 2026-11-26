@@ -10,8 +10,9 @@ import './AppSidebar.css';
 const ITEMS = [
   { path: '/discovery', label: 'Descobrir', Icon: Flame },
   { path: '/chat', label: 'Conversas', Icon: MessageCircle },
-  { path: '/comunidades', label: 'Comunidades', Icon: UsersRound },
   { path: '/events', label: 'Encontros', Icon: CalendarDays },
+  // Logo abaixo do calendário (Encontros).
+  { path: '/communities', label: 'Comunidades', Icon: UsersRound },
 ];
 
 function Initials({ name }) {

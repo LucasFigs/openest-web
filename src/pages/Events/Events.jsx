@@ -8,6 +8,7 @@ import './Events.css';
 
 import api from '../../services/api';
 import Loading from '../../components/Loading/Loading';
+import { rotaEventos } from '../Communities/communityRoutes';
 
 const avatarFallback = (name = 'Usuário') =>
   `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=random&size=200`;
@@ -269,7 +270,7 @@ const Events = () => {
                       {ehComunidade(event) && event.communityId ? (
                         <button
                           className="btn-primary"
-                          onClick={(e) => { e.stopPropagation(); navigate(`/comunidades/${event.communityId}/eventos`); }}
+                          onClick={(e) => { e.stopPropagation(); navigate(rotaEventos(event.communityId)); }}
                         >
                           <UsersRound size={15} aria-hidden="true" /> Abrir grupo
                         </button>
@@ -369,7 +370,7 @@ const Events = () => {
                   </button>
                 ) : null}
                 {ehComunidade(selectedEvent) && selectedEvent.communityId ? (
-                  <button className="btn-primary btn-block" onClick={() => navigate(`/comunidades/${selectedEvent.communityId}/eventos`)}>
+                  <button className="btn-primary btn-block" onClick={() => navigate(rotaEventos(selectedEvent.communityId))}>
                     <UsersRound size={16} aria-hidden="true" /> Abrir grupo
                   </button>
                 ) : null}

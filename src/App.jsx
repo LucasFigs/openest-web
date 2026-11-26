@@ -1,5 +1,5 @@
 import React, { useContext } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthContext } from './contexts/AuthContext';
 import { Toaster } from 'react-hot-toast'; 
 
@@ -22,6 +22,13 @@ import TermsOfUse from './pages/Legal/TermsOfUse';
 import PrivacyPolicy from './pages/Legal/PrivacyPolicy';
 import Events from './pages/Events/Events';
 import Communities from './pages/Communities/Communities';
+import { traduzirRotaLegada } from './pages/Communities/communityRoutes';
+
+// URLs antigas das Comunidades (/comunidades/...) levam para /communities/...
+function RedirectComunidades() {
+  const { pathname, search } = useLocation();
+  return <Navigate to={traduzirRotaLegada(pathname, search)} replace />;
+}
 
 import './App.css';
 
@@ -82,8 +89,9 @@ function App() {
               <Route path="/edit-profile" element={<EditProfile />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/events" element={<Events />} />
-              {/* Comunidades: lista · hub · grupo · eventos (ver Communities.jsx) */}
-              <Route path="/comunidades/:communityId?/:section?/:groupId?" element={<Communities />} />
+              {/* Comunidades: lista · hub · grupo · eventos (ver communityRoutes.js) */}
+              <Route path="/communities/:communityId?/:section?/:groupId?" element={<Communities />} />
+              <Route path="/comunidades/*" element={<RedirectComunidades />} />
 
               <Route 
                 path="/admin" 

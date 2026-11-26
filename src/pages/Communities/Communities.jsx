@@ -1,8 +1,9 @@
 // Comunidades (web), no padrão do WhatsApp:
-//   /comunidades                          lista (suas + descobrir) | apresentação
-//   /comunidades/:id                      hub da comunidade        | escolha um grupo
-//   /comunidades/:id/grupos/:groupId      hub                      | chat do grupo
-//   /comunidades/:id/eventos              hub                      | eventos
+//   /communities                          lista (suas + descobrir) | apresentação
+//   /communities/:id                      hub da comunidade        | escolha um grupo
+//   /communities/:id/groups/:groupId      hub                      | chat do grupo
+//   /communities/:id/events               hub                      | eventos
+// (caminhos em communityRoutes.js; as URLs antigas /comunidades/... redirecionam)
 // Em telas estreitas, uma coluna por vez (o detalhe aparece por cima).
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -22,6 +23,9 @@ import { formatarDataEvento, participantes, previaDaUltima } from './communityUt
 import { AddMatchesModal, CreateCommunityModal, CreateGroupModal, MembersModal } from './CommunityModals';
 import GroupChat from './GroupChat';
 import CommunityEvents from './CommunityEvents';
+import {
+  SECAO_EVENTOS, SECAO_GRUPOS, rotaComunidade, rotaComunidades, rotaEventos, rotaGrupo,
+} from './communityRoutes';
 import './Communities.css';
 
 const normalizar = (t = '') => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -70,7 +74,7 @@ function CommunityList({ onCreate, onAviso }) {
     setEntrando(c.id);
     try {
       const r = await communityService.join(c.id);
-      if (r.status === 'active') navigate(`/comunidades/${c.id}`);
+      if (r.status === 'active') navigate(rotaComunidade(c.id));
       else {
         onAviso('Pedido enviado. Um administrador vai analisar.');
         setVersao((v) => v + 1);
@@ -103,7 +107,7 @@ function CommunityList({ onCreate, onAviso }) {
           <ul className="community-rows">
             {minhas.map((c) => (
               <li key={c.id}>
-                <button type="button" className="community-row" onClick={() => navigate(`/comunidades/${c.id}`)} data-testid={`my-community-${c.id}`}>
+                <button type="button" className="community-row" onClick={() => navigate(rotaComunidade(c.id))} data-testid={`my-community-${c.id}`}>
                   <CommunityAvatar src={c.avatar_url} name={c.name} size={48} />
                   <span className="community-row__texts">
                     <strong>{c.name}</strong>
@@ -254,7 +258,7 @@ function CommunityHub({
               </button>
             ) : null}
 
-            <button type="button" className={`community-row ${section === 'eventos' ? 'is-active' : ''}`} onClick={onOpenEvents} data-testid="community-events-row">
+            <button type="button" className={`community-row ${section === SECAO_EVENTOS ? 'is-active' : ''}`} onClick={onOpenEvents} data-testid="community-events-row">
               <span className="community-row__icon is-events"><CalendarDays size={18} aria-hidden="true" /></span>
               <span className="community-row__texts">
                 <strong>Eventos</strong>
@@ -388,7 +392,7 @@ function CommunityWorkspace({ communityId, section, groupId, meuId, onAviso }) {
     const onApagada = (p) => {
       if (!daqui(p)) return;
       onAviso('Esta comunidade foi apagada.');
-      navigateRef.current('/comunidades', { replace: true });
+      navigateRef.current(rotaComunidades(), { replace: true });
     };
     if (socket.connected) entrar();
     socket.on('connect', entrar);
@@ -404,7 +408,7 @@ function CommunityWorkspace({ communityId, section, groupId, meuId, onAviso }) {
 
   const data = estado.data;
   const ativo = data?.membership?.status === 'active';
-  const abrirHub = () => navigate(`/comunidades/${communityId}`);
+  const abrirHub = () => navigate(rotaComunidade(communityId));
 
   const entrar = async () => {
     try {
@@ -420,7 +424,7 @@ function CommunityWorkspace({ communityId, section, groupId, meuId, onAviso }) {
     try {
       await communityService.joinGroup(communityId, g.id);
       recarregar();
-      navigate(`/comunidades/${communityId}/grupos/${g.id}`);
+      navigate(rotaGrupo(communityId, g.id));
     } catch (err) {
       onAviso(mensagemDeErro(err));
     }
@@ -434,7 +438,7 @@ function CommunityWorkspace({ communityId, section, groupId, meuId, onAviso }) {
       else await communityService.leave(communityId);
       setModal(null);
       onAviso(apagar ? 'Comunidade apagada.' : 'Você saiu da comunidade.');
-      navigate('/comunidades', { replace: true });
+      navigate(rotaComunidades(), { replace: true });
     } catch (err) {
       onAviso(mensagemDeErro(err));
       setOcupado(false);
@@ -442,9 +446,9 @@ function CommunityWorkspace({ communityId, section, groupId, meuId, onAviso }) {
   };
 
   let direita;
-  if (section === 'grupos' && groupId && ativo) {
+  if (section === SECAO_GRUPOS && groupId && ativo) {
     direita = <GroupChat key={groupId} communityId={communityId} groupId={groupId} community={data} onBack={abrirHub} onAviso={onAviso} />;
-  } else if (section === 'eventos' && ativo) {
+  } else if (section === SECAO_EVENTOS && ativo) {
     direita = <CommunityEvents community={data} meuId={meuId} onBack={abrirHub} onAviso={onAviso} onChanged={recarregarEmBreve} />;
   } else {
     direita = (
@@ -465,9 +469,9 @@ function CommunityWorkspace({ communityId, section, groupId, meuId, onAviso }) {
           erro={estado.erro}
           groupId={groupId}
           section={section}
-          onBack={() => navigate('/comunidades')}
-          onOpenGroup={(id) => navigate(`/comunidades/${communityId}/grupos/${id}`)}
-          onOpenEvents={() => navigate(`/comunidades/${communityId}/eventos`)}
+          onBack={() => navigate(rotaComunidades())}
+          onOpenGroup={(id) => navigate(rotaGrupo(communityId, id))}
+          onOpenEvents={() => navigate(rotaEventos(communityId))}
           onAddMatches={() => setModal('add')}
           onCreateGroup={() => setModal('group')}
           onJoinGroup={entrarNoGrupo}
@@ -498,7 +502,7 @@ function CommunityWorkspace({ communityId, section, groupId, meuId, onAviso }) {
           setModal(null);
           onAviso(`Grupo “${g.name}” criado.`);
           recarregar();
-          navigate(`/comunidades/${communityId}/grupos/${g.id}`);
+          navigate(rotaGrupo(communityId, g.id));
         }}
       />
       <MembersModal open={modal === 'members'} community={data} onClose={() => setModal(null)} onChanged={recarregar} />
@@ -533,10 +537,10 @@ export default function Communities() {
   }, []);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  const detalhe = !!communityId && (section === 'eventos' || (section === 'grupos' && !!groupId));
+  const detalhe = !!communityId && (section === SECAO_EVENTOS || (section === SECAO_GRUPOS && !!groupId));
 
   return (
-    <div className={`communities-page ${detalhe ? 'has-detail' : ''} ${section === 'grupos' && groupId ? 'is-chat' : ''}`}>
+    <div className={`communities-page ${detalhe ? 'has-detail' : ''} ${section === SECAO_GRUPOS && groupId ? 'is-chat' : ''}`}>
       <AppSidebar user={user} />
       <div className="communities-shell">
         {communityId ? (
@@ -574,7 +578,7 @@ export default function Communities() {
         onCreated={(c) => {
           setCriando(false);
           mostrarAviso(c.member_count > 1 ? `Comunidade criada com ${c.member_count - 1} Match(es).` : 'Comunidade criada!');
-          navigate(`/comunidades/${c.id}`);
+          navigate(rotaComunidade(c.id));
         }}
       />
     </div>
