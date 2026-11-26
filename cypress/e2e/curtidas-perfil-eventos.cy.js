@@ -193,8 +193,10 @@ describe('Curtidas, perfil de membro e confirmados', () => {
       .and('contain', 'Recife Antigo')
       .and('not.contain', 'Data a combinar')
       .and('contain', 'Aguardando resposta de Bia Lima');
-    cy.on('window:confirm', (texto) => { expect(texto).to.contain('O match continua'); return true; });
+    // Confirmação no tema do app (não mais o window.confirm do navegador).
     cy.contains('button', 'Cancelar convite').click();
+    cy.get('[data-testid=confirm-dialog]').should('contain', 'O match e a conversa continuam.');
+    cy.get('[data-testid=confirm-dialog-confirm]').click();
     cy.wait('@cancelar');
     cy.get('[aria-label="Encontro com Bia Lima"]').should('not.exist');
   });

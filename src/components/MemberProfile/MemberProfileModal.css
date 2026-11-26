@@ -133,9 +133,13 @@
 .member-profile__action:hover:not(:disabled) {
   background: var(--color-primary-pressed);
 }
+/* Verde escuro: texto branco com 4,7:1 (o #2fb36f dava só 2,7:1). */
 .member-profile__action.is-highlight {
-  background: #2fb36f;
+  background: #1e8449;
   color: #fff;
+}
+.member-profile__action.is-highlight:hover:not(:disabled) {
+  background: #1a7440;
 }
 .member-profile__action.is-done {
   background: var(--color-surface-muted);
