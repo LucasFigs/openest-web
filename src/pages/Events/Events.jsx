@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, MapPin, MessageCircle, UserRound, UsersRound, X,
+  CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Heart, MapPin, MessageCircle, UserRound, UsersRound, X,
 } from 'lucide-react';
 import AppSidebar from '../../components/AppSidebar/AppSidebar';
 import './Events.css';
@@ -96,7 +96,7 @@ const Events = () => {
   const handleCancelEvent = async (e, evento) => {
     e.stopPropagation();
     const pergunta = evento?.tipo === 'comunidade'
-      ? 'Cancelar sua presença neste evento da comunidade?'
+      ? 'Desistir deste evento? Sua presença será cancelada e o evento continua para os outros participantes.'
       : 'Tem a certeza que deseja cancelar este encontro?';
     if (!window.confirm(pergunta)) return;
     const eventId = typeof evento === 'object' ? evento.id : evento;
@@ -176,7 +176,13 @@ const Events = () => {
   // Evento de comunidade com presença confirmada: tem data, como um agendado.
   const ehComunidade = (ev) => ev?.tipo === 'comunidade';
   const ehAgendado = (ev) => String(ev?.id || '').startsWith('sched-') || ev?.tipo === 'agendado' || ehComunidade(ev);
-  const rotuloStatus = (ev) => (ehComunidade(ev) ? 'Comunidade' : ehAgendado(ev) ? 'Agendado' : 'A combinar');
+  // Selo por tipo (igual ao mobile): 1:1 verde com coração, comunidade roxa
+  // com ícone de grupo, match ainda sem data neutro.
+  const seloDe = (ev) => {
+    if (ehComunidade(ev)) return { classe: 'is-community', Icon: UsersRound, texto: 'Comunidade' };
+    if (ehAgendado(ev)) return { classe: 'is-confirmed', Icon: Heart, texto: 'Encontro 1:1' };
+    return { classe: 'is-pending', Icon: UserRound, texto: 'A combinar' };
+  };
   const fotoDe = (ev) => (Array.isArray(ev?.fotos) && ev.fotos.find(Boolean)) || null;
 
   return (
@@ -207,10 +213,12 @@ const Events = () => {
               displayedEvents.map((event) => {
                 const foto = fotoDe(event);
                 const agendado = ehAgendado(event);
+                const selo = seloDe(event);
+                const SeloIcon = selo.Icon;
                 return (
                   <article
                     key={event.id}
-                    className="event-card"
+                    className={`event-card ${ehComunidade(event) ? 'is-community' : ''}`}
                     onClick={() => { setSelectedEvent(event); setIsModalOpen(true); }}
                     role="button"
                     tabIndex={0}
@@ -228,8 +236,8 @@ const Events = () => {
                         <h3>{event.matchName}</h3>
                         {event.titulo && event.titulo !== event.matchName ? <p>{event.titulo}</p> : null}
                       </div>
-                      <span className={`event-status ${agendado ? 'is-confirmed' : 'is-pending'}`}>
-                        {rotuloStatus(event)}
+                      <span className={`event-status ${selo.classe}`}>
+                        <SeloIcon size={12} aria-hidden="true" /> {selo.texto}
                       </span>
                     </div>
 
@@ -263,11 +271,11 @@ const Events = () => {
                           className="btn-primary"
                           onClick={(e) => { e.stopPropagation(); navigate(`/comunidades/${event.communityId}/eventos`); }}
                         >
-                          <UsersRound size={15} aria-hidden="true" /> Abrir comunidade
+                          <UsersRound size={15} aria-hidden="true" /> Abrir grupo
                         </button>
                       ) : null}
                       <button className="btn-ghost-danger" onClick={(e) => handleCancelEvent(e, event)}>
-                        {ehComunidade(event) ? 'Cancelar presença' : 'Desistir'}
+                        Desistir
                       </button>
                     </div>
                   </article>
@@ -335,7 +343,7 @@ const Events = () => {
               <div className="event-modal__media-name"><h2>{selectedEvent.matchName}</h2></div>
             </div>
             <div className="event-modal__info">
-              <span className={`event-status ${ehAgendado(selectedEvent) ? 'is-confirmed' : 'is-pending'}`}>
+              <span className={`event-status ${seloDe(selectedEvent).classe}`}>
                 {ehComunidade(selectedEvent) ? 'Evento da comunidade' : ehAgendado(selectedEvent) ? 'Encontro agendado' : 'Match confirmado'}
               </span>
               <h1 className="event-modal__title">{selectedEvent.titulo}</h1>
@@ -362,7 +370,7 @@ const Events = () => {
                 ) : null}
                 {ehComunidade(selectedEvent) && selectedEvent.communityId ? (
                   <button className="btn-primary btn-block" onClick={() => navigate(`/comunidades/${selectedEvent.communityId}/eventos`)}>
-                    <UsersRound size={16} aria-hidden="true" /> Abrir comunidade
+                    <UsersRound size={16} aria-hidden="true" /> Abrir grupo
                   </button>
                 ) : null}
                 {ehAgendado(selectedEvent) ? (
@@ -377,7 +385,7 @@ const Events = () => {
                   </a>
                 ) : null}
                 <button className="btn-ghost-danger btn-block" onClick={(e) => handleCancelEvent(e, selectedEvent)}>
-                  {ehComunidade(selectedEvent) ? 'Cancelar presença' : 'Desistir do encontro'}
+                  {ehComunidade(selectedEvent) ? 'Desistir do evento' : 'Desistir do encontro'}
                 </button>
               </div>
             </div>
