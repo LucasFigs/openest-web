@@ -1,9 +1,17 @@
-import React, { createContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useState, useEffect, useCallback, useRef } from 'react';
 import api from '../services/api';
+import { getUserAvatar } from '../utils/avatar';
 import { connectSocket, disconnectSocket } from '../services/socket';
 
 // Token do admin offline (não existe no backend): não abre socket com ele.
 const OFFLINE_ADMIN_TOKEN = 'fake-jwt-token-admin';
+
+// Campos de foto sempre coerentes: `avatar` é recalculado das fotos (a 1ª da
+// galeria ou o foto_url), para nunca ficar com uma foto antiga.
+function comAvatar(usuario) {
+  if (!usuario) return usuario;
+  return { ...usuario, avatar: getUserAvatar({ photos: usuario.photos, foto_url: usuario.foto_url, foto: usuario.foto }) };
+}
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const AuthContext = createContext(null);
@@ -19,7 +27,7 @@ export const AuthProvider = ({ children }) => {
 
       if (recoveredUser && token) {
         try {
-          setUser(JSON.parse(recoveredUser));
+          setUser(comAvatar(JSON.parse(recoveredUser)));
         } catch {
           console.error("Erro ao recuperar sessão");
           localStorage.clear();
@@ -54,15 +62,11 @@ export const AuthProvider = ({ children }) => {
     }
 
     const response = await api.post('/users/login', { email, password });
-   const { user: loggedUser, token } = response.data;
-    localStorage.setItem('user', JSON.stringify(loggedUser));
+    const { user: loggedUser, token } = response.data;
+    const sessao = comAvatar(loggedUser);
+    localStorage.setItem('user', JSON.stringify(sessao));
     localStorage.setItem('token', token);
-    setUser(loggedUser);
-
-
-    localStorage.setItem('user', JSON.stringify(loggedUser));
-    localStorage.setItem('token', token);
-    setUser(loggedUser);
+    setUser(sessao);
   };
 
   // Cadastro. A API cria a conta só com nome, e-mail e senha; o resto do
@@ -89,7 +93,7 @@ export const AuthProvider = ({ children }) => {
       }
     }
 
-    const finalUser = { ...registeredUser, ...completo };
+    const finalUser = comAvatar({ ...registeredUser, ...completo });
     localStorage.setItem('user', JSON.stringify(finalUser));
     setUser(finalUser);
     return { user: finalUser, profileCompleted };
@@ -100,7 +104,7 @@ export const AuthProvider = ({ children }) => {
   const updateUser = useCallback((partial) => {
     setUser((atual) => {
       if (!atual) return atual;
-      const next = { ...atual, ...partial };
+      const next = comAvatar({ ...atual, ...partial });
       try {
         localStorage.setItem('user', JSON.stringify(next));
       } catch {
@@ -110,7 +114,29 @@ export const AuthProvider = ({ children }) => {
     });
   }, []);
 
+  // Foto do usuário logado: o login devolvia só { id, name, email } e a sessão
+  // ficava sem foto_url/photos (o "É um Match!" caía nas iniciais). Ao abrir a
+  // sessão (login, cadastro ou F5) busca o perfil e completa as fotos.
+  const perfilSincronizado = useRef(null);
+  useEffect(() => {
+    const token = localStorage.getItem('token');
+    if (!user?.id || !token || token === OFFLINE_ADMIN_TOKEN) return;
+    if (perfilSincronizado.current === user.id) return;
+    perfilSincronizado.current = user.id;
+    api.get('/users/perfil')
+      .then(({ data }) => {
+        if (!data) return;
+        const photos = Array.isArray(data.photos) ? data.photos.filter(Boolean) : [];
+        updateUser({ name: data.name || undefined, foto_url: data.foto_url || photos[0] || null, photos });
+      })
+      .catch((err) => {
+        perfilSincronizado.current = null; // tenta de novo na próxima abertura
+        console.warn('Não foi possível sincronizar a foto do perfil:', err?.response?.status || err?.message);
+      });
+  }, [user?.id, updateUser]);
+
   const logout = () => {
+    perfilSincronizado.current = null;
     localStorage.removeItem('user');
     localStorage.removeItem('token');
     setUser(null);

@@ -6,11 +6,9 @@ import { createPortal } from 'react-dom';
 import { Heart, MessageCircle } from 'lucide-react';
 import { AuthContext } from '../../contexts/AuthContext';
 import { Avatar } from '../../pages/Chat/components/ChatBits';
+import { getUserAvatar } from '../../utils/avatar';
 import './MatchCelebrationModal.css';
 
-const fotoReal = (url) => (typeof url === 'string' && /^https?:\/\//.test(url) && !/ui-avatars\.com/i.test(url) ? url : null);
-const minhaFoto = (user) => (Array.isArray(user?.photos) ? user.photos.find(fotoReal) : null)
-  || fotoReal(user?.foto) || fotoReal(user?.foto_url) || null;
 
 function Celebracao({ other = {}, onOpenChat, onClose }) {
   const { user } = useContext(AuthContext);
@@ -39,10 +37,10 @@ function Celebracao({ other = {}, onOpenChat, onClose }) {
       >
         <div className="match-celebration__photos">
           <span className="match-celebration__photo is-left" data-testid="match-celebration-me">
-            <Avatar src={minhaFoto(user)} name={user?.name || 'Você'} size={96} />
+            <Avatar src={getUserAvatar(user)} name={user?.name || 'Você'} size={96} />
           </span>
           <span className="match-celebration__photo is-right" data-testid="match-celebration-other">
-            <Avatar src={fotoReal(other.avatar)} name={nome} size={96} />
+            <Avatar src={getUserAvatar(other)} name={nome} size={96} />
           </span>
           <span className="match-celebration__heart" aria-hidden="true"><Heart size={20} fill="currentColor" /></span>
         </div>

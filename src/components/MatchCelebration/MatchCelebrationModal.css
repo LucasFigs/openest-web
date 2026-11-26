@@ -87,3 +87,10 @@
 
 @keyframes match-celebration-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes match-celebration-pop { from { opacity: 0; transform: scale(0.86); } to { opacity: 1; transform: scale(1); } }
+
+/* A foto preenche o círculo inteiro (sem faixas), mesmo fora do chat. */
+.match-celebration__photo .avatar {
+  display: block;
+  border-radius: 50%;
+  object-fit: cover;
+}
