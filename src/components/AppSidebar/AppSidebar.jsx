@@ -4,12 +4,13 @@
 // item ativo vem da rota atual e os ícones são vetoriais (Lucide).
 import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { CalendarDays, Flame, MessageCircle, Settings, ShieldAlert } from 'lucide-react';
+import { CalendarDays, Flame, MessageCircle, Settings, ShieldAlert, UsersRound } from 'lucide-react';
 import './AppSidebar.css';
 
 const ITEMS = [
   { path: '/discovery', label: 'Descobrir', Icon: Flame },
   { path: '/chat', label: 'Conversas', Icon: MessageCircle },
+  { path: '/comunidades', label: 'Comunidades', Icon: UsersRound },
   { path: '/events', label: 'Encontros', Icon: CalendarDays },
 ];
 

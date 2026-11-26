@@ -20,7 +20,8 @@ import Chat from './pages/Chat/Chat';
 import Admin from './pages/Admin/Admin'; 
 import TermsOfUse from './pages/Legal/TermsOfUse';
 import PrivacyPolicy from './pages/Legal/PrivacyPolicy';
-import Events from './pages/Events/Events'; 
+import Events from './pages/Events/Events';
+import Communities from './pages/Communities/Communities';
 
 import './App.css';
 
@@ -81,6 +82,8 @@ function App() {
               <Route path="/edit-profile" element={<EditProfile />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/events" element={<Events />} />
+              {/* Comunidades: lista · hub · grupo · eventos (ver Communities.jsx) */}
+              <Route path="/comunidades/:communityId?/:section?/:groupId?" element={<Communities />} />
 
               <Route 
                 path="/admin" 
