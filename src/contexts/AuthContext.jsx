@@ -104,18 +104,22 @@ export const AuthProvider = ({ children }) => {
 
   // Atualiza campos do usuário logado (ex.: foto_url/photos após mudar a
   // galeria) para a barra lateral refletir na hora, sem F5.
+  // Updater PURO: a gravação no localStorage fica no efeito logo abaixo.
   const updateUser = useCallback((partial) => {
-    setUser((atual) => {
-      if (!atual) return atual;
-      const next = comAvatar({ ...atual, ...partial });
-      try {
-        localStorage.setItem('user', JSON.stringify(next));
-      } catch {
-        // armazenamento indisponível: fica só em memória
-      }
-      return next;
-    });
+    setUser((atual) => (atual ? comAvatar({ ...atual, ...partial }) : atual));
   }, []);
+
+  // Sessão alterada (updateUser, login...) → salva no localStorage. Antes a
+  // gravação ficava DENTRO do updater do setUser, que o React roda durante a
+  // renderização (e duas vezes no StrictMode). Sem usuário não grava nada.
+  useEffect(() => {
+    if (!user) return;
+    try {
+      localStorage.setItem('user', JSON.stringify(user));
+    } catch {
+      // armazenamento indisponível: fica só em memória
+    }
+  }, [user]);
 
   // Foto do usuário logado: o login devolvia só { id, name, email } e a sessão
   // ficava sem foto_url/photos (o "É um Match!" caía nas iniciais). Ao abrir a

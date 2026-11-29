@@ -1,4 +1,4 @@
-import React, { useState, useContext } from 'react';
+import React, { useState, useContext, useEffect } from 'react';
 import { AuthContext, AVISO_SESSAO_KEY } from '../../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, X } from 'lucide-react';
@@ -25,11 +25,11 @@ const AVISOS_DE_SESSAO = {
   expirada: 'Sua sessão expirou. Entre de novo para continuar.',
   banida: 'Sua conta foi banida por violação das nossas diretrizes.',
 };
+// Só LÊ (é o inicializador do estado, que o React roda na renderização); o
+// aviso é apagado num efeito depois de montar, para aparecer uma vez só.
 function lerAvisoDeSessao() {
   try {
-    const motivo = sessionStorage.getItem(AVISO_SESSAO_KEY);
-    if (motivo) sessionStorage.removeItem(AVISO_SESSAO_KEY);
-    return AVISOS_DE_SESSAO[motivo] || '';
+    return AVISOS_DE_SESSAO[sessionStorage.getItem(AVISO_SESSAO_KEY)] || '';
   } catch {
     return '';
   }
@@ -41,6 +41,13 @@ export default function Login() {
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState(lerAvisoDeSessao);
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem(AVISO_SESSAO_KEY);
+    } catch {
+      // sem sessionStorage: nada a apagar
+    }
+  }, []);
   const { login } = useContext(AuthContext);
   const navigate = useNavigate();
 
