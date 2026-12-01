@@ -19,7 +19,7 @@ import api from '../../services/api';
 import socket from '../../services/socket';
 import { Avatar, MessageTicks } from './components/ChatBits';
 import {
-  DELETED_TEXT, INVITE_REJECTED_TEXT, citacaoDe, ehImagem, formatHora, formatHoraLista, formatarQuando,
+  DELETED_TEXT, INVITE_REJECTED_TEXT, avisoDoConvite, citacaoDe, ehImagem, formatHora, formatHoraLista, formatarQuando,
   lerConvite, lerEncontro, linkDeMapa, mesmoDia, montarEncontro, resumoDaCitacao, rotuloDoDia,
   statusDaMensagem, textoDaCitacao,
 } from './components/chatUtils';
@@ -549,7 +549,7 @@ const Chat = () => {
     const msg = actionMessage;
     if (!msg) return [];
     const apagada = msg.is_deleted || msg.content === DELETED_TEXT;
-    const textual = !apagada && !msg.is_view_once && !ehImagem(msg.content) && !lerConvite(msg.content) && !lerEncontro(msg) && msg.content !== INVITE_REJECTED_TEXT;
+    const textual = !apagada && !msg.is_view_once && !ehImagem(msg.content) && !lerConvite(msg.content) && !lerEncontro(msg) && !avisoDoConvite(msg);
     const lista = [];
     if (!apagada) {
       lista.push({ key: 'reply', label: 'Responder', Icon: Reply, onSelect: () => { setReplyTo(msg); textareaRef.current?.focus(); } });
@@ -586,7 +586,8 @@ const Chat = () => {
 
     const apagada = msg.is_deleted || msg.content === DELETED_TEXT;
     const encontro = !apagada && !msg.is_view_once ? lerEncontro(msg) : null;
-    const recusado = !apagada && msg.content === INVITE_REJECTED_TEXT;
+    // Convite recusado/cancelado ou encontro desmarcado: aviso no lugar do card.
+    const avisoConvite = !apagada ? avisoDoConvite(msg) : null;
     const convite = !apagada && !msg.is_view_once && !encontro ? lerConvite(msg.content) : null;
     const citacao = !apagada ? citacaoDe(msg) : null;
     const imagem = !apagada && !msg.is_view_once && !convite && ehImagem(msg.content);
@@ -624,10 +625,10 @@ const Chat = () => {
           <span className="bubble__meta-row">{meta}</span>
         </>
       );
-    } else if (recusado) {
+    } else if (avisoConvite) {
       corpo = (
         <span className="bubble__inline">
-          <span className="bubble__system"><CalendarX size={14} aria-hidden="true" /> Convite recusado</span>
+          <span className="bubble__system" data-testid={`invite-status-${msg.id}`}><CalendarX size={14} aria-hidden="true" /> {avisoConvite}</span>
           {meta}
         </span>
       );

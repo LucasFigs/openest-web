@@ -169,3 +169,34 @@ describe('Chat: resposta com citação e Encontro marcado', () => {
     cy.location('pathname').should('eq', '/events');
   });
 });
+
+describe('Chat: encontro desmarcado em Encontros', () => {
+  const hoje = (h, m) => { const d = new Date(); d.setHours(h, m, 0, 0); return d.toISOString(); };
+  const mensagens = [
+    {
+      id: 23, sender_id: 'u2', content: 'Tudo bem, fica para outro dia', created_at: hoje(11, 2), status: 'read',
+      reply_to_id: 21, reply_to: { id: 21, sender_id: 'u-me', sender_name: 'Ariel Teste', type: 'invite_answer', content: 'Encontro cancelado' },
+    },
+    { id: 22, sender_id: 'u2', content: '❌ Convite Cancelado', created_at: hoje(11, 1), status: 'read' },
+    { id: 21, sender_id: 'u-me', content: '❌ Encontro Cancelado', created_at: hoje(11, 0), status: 'read' },
+  ];
+
+  beforeEach(() => {
+    apiBase();
+    cy.intercept('GET', '**/api/conversas', [{ id: 10, name: 'Marina', timestamp: hoje(11, 2), unreadCount: 0, other_user_id: 'u2' }]);
+    cy.intercept('GET', '**/api/10/mensagens*', { messages: mensagens, pagination: { hasNext: false } });
+    cy.intercept('GET', '**/api/events/meus-encontros*', []);
+    cy.viewport(1280, 720);
+    cy.visit(`${APP}/chat/10`, { onBeforeLoad: sessao });
+  });
+
+  it('o card vira o aviso "Encontro cancelado" e a conversa continua normal', () => {
+    cy.get('[data-testid=invite-status-21]').should('contain', 'Encontro cancelado');
+    cy.get('[data-testid=invite-status-22]').should('contain', 'Convite cancelado');
+    cy.get('[data-msg-id="21"] .meeting-card').should('not.exist');
+    cy.contains('❌ Encontro Cancelado').should('not.exist');
+    cy.get('[data-msg-id="23"] .bubble__quote').should('contain', 'Encontro cancelado');
+    // O match e a conversa seguem: dá para continuar escrevendo.
+    cy.get('[placeholder="Mensagem"]').should('be.visible').and('not.be.disabled');
+  });
+});
