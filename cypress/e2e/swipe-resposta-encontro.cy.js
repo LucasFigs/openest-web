@@ -13,6 +13,11 @@ function sessao(win) {
 
 function apiBase() {
   cy.intercept('GET', '**/api/users/perfil', { ...ME, photos: [], modo_discreto: false });
+  // Contador de curtidas (barra lateral) e cota do ★: sem simular, escapavam
+  // para a API de reserva (localhost:3000), voltavam 401 com o token de teste
+  // e encerravam a sessão no meio do arraste (teste instável).
+  cy.intercept('GET', '**/api/interactions/received', { count: 0, superCount: 0, likes: [] });
+  cy.intercept('GET', '**/api/interactions/super-like-quota', { limit: 2, used: 0, remaining: 2, nextResetAt: null });
 }
 
 // Arrasta o card com o mouse (eventos de ponteiro, como o framer-motion lê).
