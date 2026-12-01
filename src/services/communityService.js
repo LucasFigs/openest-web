@@ -39,6 +39,8 @@ export const communityService = {
   createGroup: (id, data) => api.post(`${base(id)}/groups`, data).then((r) => r.data),
   joinGroup: (id, groupId) => api.post(`${base(id)}/groups/${groupId}/join`).then((r) => r.data),
   leaveGroup: (id, groupId) => api.post(`${base(id)}/groups/${groupId}/leave`).then((r) => r.data),
+  // Membros de um subgrupo (clique no nome do grupo, no chat): admins primeiro.
+  groupMembers: (id, groupId) => api.get(`${base(id)}/groups/${groupId}/members`).then((r) => r.data),
   messages: (id, groupId, page = 1) =>
     api.get(`${base(id)}/groups/${groupId}/messages`, { params: { page, limit: 30 } }).then((r) => r.data),
   markRead: (id, groupId) => api.post(`${base(id)}/groups/${groupId}/read`).then((r) => r.data),

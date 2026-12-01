@@ -2,7 +2,9 @@
 // Visual do chat do Openest (balões, citação, foto, visualização única) +
 // nome do remetente com o selo do perfil (Casal / Individual) nas mensagens
 // recebidas. No canal de Avisos, quem não é admin vê um aviso no lugar da
-// barra de digitação (o servidor também bloqueia o envio).
+// barra de digitação (o servidor também bloqueia o envio). Clicar no nome do
+// grupo (cabeçalho) abre os membros do grupo, como no WhatsApp; clicar num
+// membro abre o perfil com Stories e Curtir / Dar Match.
 import React, { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowLeft, Ban, Camera, CheckCircle2, ChevronDown, Copy, Eye, EyeOff, Heart, Image as ImageIcon, Loader2, Megaphone, MessageCircle, Plus, Reply, Send, UserRound, Users, X,
@@ -19,7 +21,8 @@ import Sheet from '../Chat/components/Sheet';
 import ImagePreviewModal from '../Chat/components/ImagePreviewModal';
 import { ViewOnceCard, ViewOnceViewer } from '../Chat/components/ViewOnce';
 import { ProfileBadge } from './communityBits';
-import { corDoRemetente } from './communityUtils';
+import { GroupMembersModal } from './CommunityModals';
+import { corDoRemetente, membros } from './communityUtils';
 
 const GRUPO_MS = 5 * 60 * 1000;
 const ICONE_CITACAO = { image: ImageIcon, view_once: Eye };
@@ -47,6 +50,7 @@ export default function GroupChat({ communityId, groupId, community, onBack, onA
   const [perfilAutor, setPerfilAutor] = useState(null);
   const [relacoes, setRelacoes] = useState({}); // { [userId]: { relationshipWithMe, conversationId } }
   const [matchCom, setMatchCom] = useState(null); // { name, avatar, conversationId } → "É um Match!"
+  const [membrosAbertos, setMembrosAbertos] = useState(false); // modal "Membros do grupo"
   const navigate = useNavigate();
   const [anexoAberto, setAnexoAberto] = useState(false);
   const [arquivo, setArquivo] = useState(null);
@@ -350,6 +354,10 @@ export default function GroupChat({ communityId, groupId, community, onBack, onA
   };
 
   const IconeGrupo = ehAvisos ? Megaphone : Users;
+  // Legenda do cabeçalho: quantos membros e a dica de que dá para clicar.
+  const totalMembros = typeof grupo?.member_count === 'number' ? grupo.member_count : null;
+  const legenda = [ehAvisos ? 'Só admins enviam' : null, totalMembros != null ? membros(totalMembros) : null, 'Clique para ver membros']
+    .filter(Boolean).join(' · ');
 
   return (
     <section className="community-chat" aria-label={grupo ? `Grupo ${grupo.name}` : 'Grupo'} data-testid="community-group-chat">
@@ -357,13 +365,24 @@ export default function GroupChat({ communityId, groupId, community, onBack, onA
         <button type="button" className="icon-btn community-back" onClick={onBack} aria-label="Voltar para a comunidade">
           <ArrowLeft size={20} aria-hidden="true" />
         </button>
-        <span className={`community-group-icon ${ehAvisos ? 'is-announcement' : ''}`} aria-hidden="true">
-          <IconeGrupo size={18} />
-        </span>
-        <div className="chat-header__info">
-          <span className="chat-header__name">{grupo?.name || 'Grupo'}</span>
-          <span className="chat-header__status">{community?.name || ''}{ehAvisos ? ' · Só admins enviam' : ''}</span>
-        </div>
+        {/* Avatar + nome do grupo: clique abre os membros (estilo WhatsApp). */}
+        <button
+          type="button"
+          className="chat-header__contact community-chat__title"
+          onClick={() => setMembrosAbertos(true)}
+          disabled={!grupo}
+          aria-label={`${grupo?.name || 'Grupo'}: ver membros do grupo`}
+          title={community?.name ? `${community.name} · Clique para ver membros` : 'Clique para ver membros'}
+          data-testid="community-chat-title"
+        >
+          <span className={`community-group-icon ${ehAvisos ? 'is-announcement' : ''}`} aria-hidden="true">
+            <IconeGrupo size={18} />
+          </span>
+          <span className="chat-header__info">
+            <span className="chat-header__name">{grupo?.name || 'Grupo'}</span>
+            <span className="chat-header__status" data-testid="community-chat-subtitle">{legenda}</span>
+          </span>
+        </button>
       </header>
 
       <div className="community-chat__messages" ref={listaRef} onScroll={aoRolar} data-testid="community-messages">
@@ -461,6 +480,12 @@ export default function GroupChat({ communityId, groupId, community, onBack, onA
         other={matchCom || undefined}
         onOpenChat={matchCom?.conversationId != null ? () => navigate(`/chat/${matchCom.conversationId}`) : undefined}
         onClose={() => setMatchCom(null)}
+      />
+      <GroupMembersModal
+        open={membrosAbertos}
+        community={community || { id: communityId }}
+        group={grupo}
+        onClose={() => setMembrosAbertos(false)}
       />
     </section>
   );

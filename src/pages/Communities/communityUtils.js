@@ -23,6 +23,7 @@ export function corDoRemetente(id = '') {
 }
 
 export const participantes = (n) => `${n} ${n === 1 ? 'participante' : 'participantes'}`;
+export const membros = (n) => `${n} ${n === 1 ? 'membro' : 'membros'}`;
 
 export function formatarDataEvento(valor) {
   const d = new Date(valor);
