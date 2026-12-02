@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { AuthContext } from '../../contexts/AuthContext';
 import { motion as Motion, AnimatePresence } from 'framer-motion';
 import userService from '../../services/userService';
 import { ChevronLeft, ChevronRight, ImageOff, Loader2, Plus, Star, X } from 'lucide-react';
@@ -26,8 +27,22 @@ const idadeParaBirthDate = (idade) => {
 // T021 — limite da galeria de fotos de perfil (mesmo N do mobile e da API).
 const MAX_PROFILE_PHOTOS = 6;
 
+// Mensagem útil em vez de "verifique o console".
+const mensagemErroFoto = (err, acao) => {
+  const status = err?.response?.status;
+  const doServidor = err?.response?.data?.error || err?.response?.data?.message;
+  if (!err?.response) {
+    return err?.code === 'ECONNABORTED'
+      ? `O envio demorou demais. Tente ${acao} a foto de novo.`
+      : `Sem conexão com o servidor. Tente ${acao} a foto de novo em instantes.`;
+  }
+  if (status === 401) return 'Sua sessão expirou. Entre de novo para continuar.';
+  return doServidor || `Não foi possível ${acao} a foto.`;
+};
+
 const EditProfile = () => {
   const navigate = useNavigate();
+  const { updateUser } = useContext(AuthContext);
 
   const [photos,      setPhotos]      = useState([]);
   const [activePhoto, setActivePhoto] = useState(0);
@@ -91,34 +106,52 @@ const EditProfile = () => {
       return;
     }
 
+    let enviada = null;
     try {
       setIsSaving(true);
-      const photoUrl = await userService.uploadPhoto(file);
-      // T021: entra no fim da galeria (sem virar a principal) e a ordem é
-      // salva imediatamente para valer no Card de Descoberta.
-      const updated = [...photos, photoUrl];
-      await userService.updateProfile({ photos: updated, foto_url: updated[0] });
-      setPhotos(updated);
-      setActivePhoto(updated.length - 1);
+      // A API já grava a foto na galeria (na frente) e devolve a lista salva:
+      // a tela mostra exatamente o que está no banco, sem precisar de F5.
+      const { url, photos: salvas } = await userService.uploadGalleryPhoto(file);
+      enviada = url;
+      const noServidor = salvas && salvas.length ? salvas : [url, ...photos.filter((p) => p !== url)];
+      aplicarFotos(noServidor, 0);
+
+      // T021: no web a foto nova entra no FIM (sem virar a principal).
+      const desejada = [...noServidor.filter((p) => p !== url), url];
+      if (desejada.join('|') !== noServidor.join('|')) {
+        try {
+          const resp = await userService.updateProfile({ photos: desejada, foto_url: desejada[0] });
+          aplicarFotos(resp?.user?.photos || desejada, desejada.length - 1);
+        } catch (err) {
+          // A foto foi salva; só a posição não. Sem alerta de erro falso.
+          console.warn('Foto salva, mas a ordem não:', err?.response?.status, err?.response?.data);
+        }
+      }
     } catch (err) {
-      console.error('Erro no upload:', err?.response?.status, err?.response?.data);
-      alert('Erro ao adicionar a foto. Verifique o console para detalhes.');
+      console.error('Erro no upload:', err?.code, err?.response?.status, err?.response?.data);
+      if (!enviada) alert(mensagemErroFoto(err, 'adicionar'));
     } finally {
       setIsSaving(false);
       e.target.value = '';
     }
   };
 
+  // Aplica a galeria salva na tela e no usuário logado (barra lateral).
+  const aplicarFotos = (lista, ativa = 0) => {
+    setPhotos(lista);
+    setActivePhoto(Math.min(Math.max(0, ativa), Math.max(0, lista.length - 1)));
+    updateUser({ photos: lista, foto_url: lista[0] || null });
+  };
+
   // T021 — persiste a nova ordem da galeria (posição 0 = foto principal).
   const savePhotoOrder = async (nextPhotos, nextActive = 0) => {
     try {
       setIsSaving(true);
-      await userService.updateProfile({
+      const resp = await userService.updateProfile({
         photos: nextPhotos,
         foto_url: nextPhotos[0] || null,
       });
-      setPhotos(nextPhotos);
-      setActivePhoto(Math.min(nextActive, Math.max(0, nextPhotos.length - 1)));
+      aplicarFotos(resp?.user?.photos || nextPhotos, nextActive);
     } catch (err) {
       console.error('Erro ao salvar a ordem das fotos:', err?.response?.status, err?.response?.data);
       alert('Não foi possível salvar a ordem das fotos.');
@@ -160,22 +193,21 @@ const EditProfile = () => {
       // T021: remove da lista e salva a ordem restante no backend
       // (em vez de zerar só o foto_url, como fazia a versão antiga).
       const updated = photos.filter((_, i) => i !== index);
-      await userService.updateProfile({
+      const resp = await userService.updateProfile({
         photos: updated,
         foto_url: updated[0] || null,
       });
-      setPhotos(updated);
+      const salvas = resp?.user?.photos || updated;
 
       // Ajusta o carrossel para não quebrar a tela
-      if (activePhoto >= updated.length) {
-        setActivePhoto(Math.max(0, updated.length - 1));
-      } else if (index < activePhoto) {
-        setActivePhoto(activePhoto - 1);
-      }
+      let ativa = activePhoto;
+      if (activePhoto >= salvas.length) ativa = salvas.length - 1;
+      else if (index < activePhoto) ativa = activePhoto - 1;
+      aplicarFotos(salvas, ativa);
 
     } catch (err) {
-      console.error('Erro ao apagar foto:', err);
-      alert('Ocorreu um erro ao apagar a foto.');
+      console.error('Erro ao apagar foto:', err?.code, err?.response?.status, err?.response?.data);
+      alert(mensagemErroFoto(err, 'apagar'));
     } finally {
       setIsSaving(false);
     }

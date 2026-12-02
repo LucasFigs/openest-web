@@ -1,4 +1,4 @@
-import React, { createContext, useState, useEffect } from 'react';
+import React, { createContext, useState, useEffect, useCallback } from 'react';
 import api from '../services/api';
 import { connectSocket, disconnectSocket } from '../services/socket';
 
@@ -76,19 +76,39 @@ export const AuthProvider = ({ children }) => {
 
     localStorage.setItem('token', token);
     let profileCompleted = true;
+    // O que afterCreate salvar (bio, foto_url, photos...) entra no usuário
+    // logado — sem isso a foto do cadastro só aparecia depois de um F5.
+    let completo = {};
     if (afterCreate) {
       try {
-        await afterCreate(registeredUser);
+        completo = (await afterCreate(registeredUser)) || {};
       } catch (err) {
         profileCompleted = false;
+        completo = err?.salvoParcial || {};
         console.error('Cadastro: conta criada, mas o perfil ficou incompleto:', err?.response?.status, err?.response?.data);
       }
     }
 
-    localStorage.setItem('user', JSON.stringify(registeredUser));
-    setUser(registeredUser);
-    return { user: registeredUser, profileCompleted };
+    const finalUser = { ...registeredUser, ...completo };
+    localStorage.setItem('user', JSON.stringify(finalUser));
+    setUser(finalUser);
+    return { user: finalUser, profileCompleted };
   };
+
+  // Atualiza campos do usuário logado (ex.: foto_url/photos após mudar a
+  // galeria) para a barra lateral refletir na hora, sem F5.
+  const updateUser = useCallback((partial) => {
+    setUser((atual) => {
+      if (!atual) return atual;
+      const next = { ...atual, ...partial };
+      try {
+        localStorage.setItem('user', JSON.stringify(next));
+      } catch {
+        // armazenamento indisponível: fica só em memória
+      }
+      return next;
+    });
+  }, []);
 
   const logout = () => {
     localStorage.removeItem('user');
@@ -98,7 +118,7 @@ export const AuthProvider = ({ children }) => {
 
   return (
     // AQUI ESTÁ O SEGREDO: O 'register' agora foi adicionado à lista de valores!
-    <AuthContext.Provider value={{ authenticated: !!user, user, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ authenticated: !!user, user, loading, login, register, logout, updateUser }}>
       {children}
     </AuthContext.Provider>
   );
