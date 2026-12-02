@@ -24,7 +24,27 @@ const likesService = {
     return { count: likes.length, likes };
   }),
   profile: (userId) => api.get(`/users/${encodeURIComponent(userId)}`).then((r) => r.data),
+  // Super Match (★): 2 a cada 24h. 429 quando a cota acabou (com nextResetAt).
+  superQuota: () => api.get('/interactions/super-like-quota').then((r) => ({ ...SUPER_QUOTA_PADRAO, ...(r.data || {}) })),
+  superLike: (targetUserId, { source = 'discovery', communityId = null } = {}) =>
+    api.post('/interactions', { targetUserId, type: 'like', isSuper: true, source, communityId: idDaComunidade(communityId) }).then((r) => r.data),
 };
+
+export const SUPER_LIMIT = 2;
+export const SUPER_QUOTA_PADRAO = { limit: SUPER_LIMIT, used: 0, remaining: SUPER_LIMIT, nextResetAt: null };
+
+// "3h 20min" / "45min" até a próxima recarga.
+export function formatarRecarga(nextResetAt, agora = new Date()) {
+  const alvo = nextResetAt ? new Date(nextResetAt).getTime() : NaN;
+  if (!Number.isFinite(alvo)) return 'algumas horas';
+  const minutos = Math.max(1, Math.ceil((alvo - agora.getTime()) / 60000));
+  const h = Math.floor(minutos / 60);
+  const m = minutos % 60;
+  return h ? `${h}h ${m}min` : `${m}min`;
+}
+
+export const avisoLimiteSuper = (nextResetAt, agora = new Date()) =>
+  `Você já usou seus 2 Super Matches de hoje. Próximo disponível em ${formatarRecarga(nextResetAt, agora)}.`;
 export default likesService;
 
 // Curtir com 1 clique e devolver a nova relação.
