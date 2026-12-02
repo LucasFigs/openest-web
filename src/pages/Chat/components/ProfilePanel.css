@@ -1,0 +1,385 @@
+/*
+ * Painel do perfil no chat (3ª coluna / gaveta), fotos em Stories e o
+ * diálogo de confirmação. Cores sempre pelos tokens do tema (claro/escuro).
+ * Exceção consciente: o que fica POR CIMA da foto (barrinhas, sombra do topo,
+ * setas) usa branco/preto translúcidos, iguais nos dois temas — a foto não
+ * muda com o tema, então o contraste também não pode mudar.
+ */
+
+/* ── Painel ──────────────────────────────────────────────────────────── */
+.profile-panel {
+  --stories-track: rgba(255, 255, 255, 0.38);
+  --stories-fill: #ffffff;
+  --stories-shade: rgba(10, 8, 16, 0.5);
+  --stories-control: rgba(17, 12, 28, 0.5);
+
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  text-align: left;
+}
+.profile-panel--column { border-left: 1px solid var(--color-border); }
+
+.profile-panel__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+
+.profile-panel__media { position: relative; }
+
+.profile-panel__close {
+  position: absolute;
+  top: 20px;
+  right: 10px;
+  z-index: 4;
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--stories-control);
+  color: #ffffff;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.profile-panel__close:hover { background: rgba(17, 12, 28, 0.68); }
+
+.profile-panel__info {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px 22px;
+}
+.profile-panel__name {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.profile-panel__age { font-weight: 400; color: var(--color-text-secondary); }
+
+.profile-panel__chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.profile-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 3px 11px;
+  /* Contorno: no escuro o fundo "muted" é igual ao do painel. */
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+.profile-chip--accent {
+  border-color: transparent;
+  background: var(--color-primary-soft);
+  color: var(--color-accent);
+}
+
+.profile-panel__location {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  color: var(--color-text-secondary);
+}
+.profile-panel__location.is-hidden { color: var(--color-text-tertiary); }
+
+.profile-panel__section { padding-top: 14px; border-top: 1px solid var(--color-divider); }
+.profile-panel__section h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-tertiary);
+}
+.profile-panel__bio {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.profile-panel__bio.is-empty { color: var(--color-text-tertiary); font-style: italic; }
+
+/* Rodapé fixo: as ações de segurança ficam sempre à mão. */
+.profile-panel__actions {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+.profile-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.profile-action:hover { background: var(--color-surface-muted); }
+.profile-action--danger {
+  border-color: transparent;
+  background: var(--color-danger-soft);
+  color: var(--color-danger-text);
+}
+.profile-action--danger:hover {
+  background: var(--color-danger-soft);
+  border-color: var(--color-danger-text);
+}
+
+/* ── Stories ─────────────────────────────────────────────────────────── */
+.stories {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  background: var(--color-surface-muted);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: pan-y;
+}
+.stories:focus-visible { outline-offset: -3px; }
+
+.stories__img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+.stories__img.is-active { opacity: 1; }
+.stories__img--failed {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-primary-soft);
+}
+
+.stories__shade {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 88px;
+  background: linear-gradient(to bottom, var(--stories-shade), transparent);
+  pointer-events: none;
+}
+
+.stories__bars {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  z-index: 2;
+  display: flex;
+  gap: 4px;
+  pointer-events: none;
+}
+.stories__bar {
+  flex: 1;
+  height: 3px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: var(--stories-track);
+}
+.stories__fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--stories-fill);
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+.stories__fill.is-done { transform: scaleX(1); }
+.stories__fill.is-active {
+  animation-name: stories-fill;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@keyframes stories-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.stories__arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 3;
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--stories-control);
+  color: #ffffff;
+  opacity: 0;
+  pointer-events: none; /* invisível não pode "roubar" o toque das metades */
+  transform: translateY(-50%);
+  transition: opacity 0.15s ease;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.stories__arrow--prev { left: 10px; }
+.stories__arrow--next { right: 10px; }
+.stories:hover .stories__arrow,
+.stories__arrow:focus-visible { opacity: 1; pointer-events: auto; }
+.stories.is-holding .stories__arrow { opacity: 0; pointer-events: none; }
+@media (hover: none) {
+  .stories__arrow { display: none; }
+}
+
+/* Sem fotos: cartão com as iniciais (sem barrinhas vazias). */
+.stories--empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  cursor: default;
+  background:
+    radial-gradient(120% 80% at 50% 0%, var(--color-primary-soft), transparent 70%),
+    var(--color-surface-muted);
+}
+.stories__initials {
+  width: 112px;
+  height: 112px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-accent);
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  box-shadow: var(--shadow-md);
+}
+.stories__empty-text { font-size: 13px; color: var(--color-text-secondary); }
+
+@media (prefers-reduced-motion: reduce) {
+  /* Sem animação: a foto ativa fica com a barra cheia e nada avança sozinho. */
+  .stories__fill.is-active { animation: none; transform: scaleX(1); }
+  .stories__img { transition: none; }
+}
+
+/* ── Gaveta (telas menores que o desktop) ────────────────────────────── */
+.profile-drawer {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: flex;
+  justify-content: flex-end;
+  background: var(--color-overlay);
+  animation: profile-fade-in 0.15s ease;
+}
+.profile-drawer__sheet {
+  width: min(400px, 100%);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow-lg);
+  animation: profile-drawer-in 0.22s ease;
+}
+.profile-drawer__sheet > .profile-panel { flex: 1; }
+@keyframes profile-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes profile-drawer-in {
+  from { opacity: 0; transform: translateX(28px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ── Confirmação ─────────────────────────────────────────────────────── */
+.confirm-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--color-overlay);
+  animation: profile-fade-in 0.15s ease;
+}
+.confirm-dialog {
+  width: 100%;
+  max-width: 380px;
+  padding: 22px 20px 18px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface-elevated);
+  color: var(--color-text-primary);
+  box-shadow: var(--shadow-lg);
+  text-align: left;
+}
+.confirm-dialog__icon {
+  width: 44px;
+  height: 44px;
+  margin-bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--color-danger-soft);
+  color: var(--color-danger-text);
+}
+.confirm-dialog h2 { margin: 0 0 6px; font-size: 18px; line-height: 1.3; }
+.confirm-dialog p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--color-text-secondary); }
+.confirm-dialog__actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.confirm-dialog__btn {
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.confirm-dialog__btn:hover:not(:disabled) { background: var(--color-surface-muted); }
+.confirm-dialog__btn.is-danger {
+  border-color: transparent;
+  background: var(--color-danger);
+  color: var(--color-on-primary);
+}
+.confirm-dialog__btn.is-danger:hover:not(:disabled) { background: var(--color-danger-strong); }
+.confirm-dialog__btn:disabled { opacity: 0.6; cursor: default; }
