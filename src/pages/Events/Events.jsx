@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   CalendarDays, CalendarPlus, CheckCheck, ChevronLeft, ChevronRight, Heart, Hourglass, MapPin, MessageCircle, UserRound, UsersRound, X,
@@ -11,6 +11,7 @@ import AppSidebar from '../../components/AppSidebar/AppSidebar';
 import './Events.css';
 
 import api from '../../services/api';
+import socket from '../../services/socket';
 import Loading from '../../components/Loading/Loading';
 import { rotaEventos } from '../Communities/communityRoutes';
 
@@ -82,26 +83,50 @@ const Events = () => {
       .catch(err => console.error(err));
   }, []);
 
+  // `versao` recarrega a lista; `silencioso` faz isso sem a tela de carregando
+  // (quando o outro lado desmarca um encontro com a página aberta).
+  const [versao, setVersao] = useState(0);
+  const silencioso = useRef(false);
+
   useEffect(() => {
+    let ativo = true;
     const fetchEvents = async () => {
-      setLoading(true);
+      const semAviso = silencioso.current;
+      silencioso.current = false;
+      if (!semAviso) setLoading(true);
       try {
         const { data } = await api.get('/events/meus-encontros', {
           params: { mes: currentDate.getMonth() + 1, ano: currentDate.getFullYear() },
         });
-        setEvents(dedupeEventos(data || []));
+        if (ativo) setEvents(dedupeEventos(data || []));
       } catch (err) {
         console.error(err);
-        setEvents([]);
+        if (ativo && !semAviso) setEvents([]);
       } finally {
-        setLoading(false);
+        if (ativo) setLoading(false);
       }
     };
     fetchEvents();
-  }, [currentDate]);
+    return () => { ativo = false; };
+  }, [currentDate, versao]);
 
-  // "Desistir": no encontro agendado encerra o vínculo (evento + match); no
-  // CONVITE pendente só cancela/recusa o convite (o match continua).
+  const recarregarEmSilencio = useCallback(() => {
+    silencioso.current = true;
+    setVersao((v) => v + 1);
+  }, []);
+
+  // Encontro desmarcado/convite cancelado por qualquer lado (ou noutra aba):
+  // a lista acompanha sem precisar de F5.
+  useEffect(() => {
+    socket.on('encontro_cancelado', recarregarEmSilencio);
+    return () => socket.off('encontro_cancelado', recarregarEmSilencio);
+  }, [recarregarEmSilencio]);
+
+  // "Desistir" encerra SÓ o que é do card — nunca o match nem a conversa:
+  //   • encontro 1:1 marcado → desmarca o encontro (o card do chat vira
+  //     "Encontro cancelado"); • convite → cancela/recusa o convite;
+  //   • evento de comunidade → cancela só a minha presença.
+  // Chama apenas DELETE /events/cancelar/:id (nunca a rota de desfazer match).
   // Só tira o card da tela DEPOIS que a API confirma — se falhar, o card
   // continua lá e o erro aparece, em vez de sumir e voltar no refresh.
   // Clique em Desistir/Cancelar/Recusar: confirma num modal do tema (sem window.confirm).
@@ -119,24 +144,40 @@ const Events = () => {
         ? { titulo: 'Recusar este convite?', texto: 'O match e a conversa continuam.', botao: 'Recusar' }
         : { titulo: 'Cancelar o convite enviado?', texto: 'O match e a conversa continuam.', botao: 'Cancelar convite' };
     }
-    return { titulo: 'Cancelar este encontro?', texto: 'O encontro sai da agenda de vocês dois.', botao: 'Cancelar encontro' };
+    return {
+      titulo: 'Desmarcar este encontro?',
+      texto: 'Deseja desmarcar este encontro? Vocês continuarão com o match e poderão conversar normalmente pelo chat.',
+      botao: 'Desmarcar encontro',
+    };
   };
 
   const confirmarDesistencia = async () => {
     const evento = desistindo;
     if (!evento || cancelando) return;
     const eventId = typeof evento === 'object' ? evento.id : evento;
-    setCancelando(true);
-    try {
-      await api.delete(`/events/cancelar/${encodeURIComponent(eventId)}`, {
-        // Rede de segurança: se o evento já tiver sumido, a API ainda resolve
-        // o vínculo pelo outro participante.
-        data: { other_user_id: (typeof evento === 'object' ? evento.otherUserId : null) ?? null },
-      });
+    const encontro1a1 = typeof evento === 'object' && evento.tipo !== 'comunidade' && evento.tipo !== 'convite';
+    // Sai só de Encontros: a conversa continua na aba Conversas.
+    const tirarDaLista = () => {
       setEvents(prev => prev.filter(ev => ev.id !== eventId));
       if (selectedEvent && selectedEvent.id === eventId) setIsModalOpen(false);
       setDesistindo(null);
+    };
+    setCancelando(true);
+    try {
+      await api.delete(`/events/cancelar/${encodeURIComponent(eventId)}`, {
+        // Com quem é o encontro (a API só desmarca encontros dos quais você participa).
+        data: { other_user_id: (typeof evento === 'object' ? evento.otherUserId : null) ?? null },
+      });
+      tirarDaLista();
+      if (encontro1a1) avisar.sucesso('Encontro desmarcado. O match e a conversa continuam.');
     } catch (error) {
+      if (error?.response?.status === 404) {
+        // Já tinha sido desmarcado (ex.: pelo outro lado): some daqui também.
+        tirarDaLista();
+        recarregarEmSilencio();
+        avisar.info('Este encontro já tinha sido cancelado. O match e a conversa continuam.');
+        return;
+      }
       console.error('Erro ao cancelar o encontro:', error);
       setDesistindo(null);
       avisar.erro(mensagemDaApi(error, 'Erro ao cancelar o encontro. Tente novamente.'));

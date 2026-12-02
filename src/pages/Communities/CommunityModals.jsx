@@ -1,5 +1,6 @@
 // Modais das Comunidades: criar comunidade (com Matches), adicionar Matches,
-// novo grupo, novo evento e participantes (com pedidos de entrada).
+// novo grupo, novo evento, participantes (com pedidos de entrada) e membros
+// de um subgrupo (clique no nome do grupo, no chat).
 // Cada modal só monta o conteúdo quando abre: o formulário sempre começa limpo.
 import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -10,7 +11,7 @@ import { AuthContext } from '../../contexts/AuthContext';
 import MemberProfileModal from '../../components/MemberProfile/MemberProfileModal';
 import { Avatar } from '../Chat/components/ChatBits';
 import { ProfileBadge } from './communityBits';
-import { paraInputDataHora } from './communityUtils';
+import { membros, paraInputDataHora, participantes } from './communityUtils';
 import communityService, { CATEGORIES, PRIVACY_OPTIONS, mensagemDeErro } from '../../services/communityService';
 
 const normalizar = (t = '') => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -431,8 +432,9 @@ export function CreateEventModal({ open, ...props }) {
   return open ? <CreateEventContent {...props} /> : null;
 }
 
-// ── Participantes (+ pedidos de entrada para admins) ──────────────────────
-function MembersContent({ community, onClose, onChanged }) {
+// ── Participantes da comunidade (+ pedidos de entrada para admins) ou, com
+// `group`, os membros de um subgrupo (clique no nome do grupo, no chat) ────
+function MembersContent({ community, group, onClose, onChanged }) {
   const { user } = useContext(AuthContext);
   const meuId = user?.id ? String(user.id) : '';
   // Clicar num participante abre o perfil dele (Stories + Curtir / Dar Match).
@@ -441,17 +443,22 @@ function MembersContent({ community, onClose, onChanged }) {
   const [versao, setVersao] = useState(0);
   const [ocupado, setOcupado] = useState(null);
   const [erro, setErro] = useState('');
+  const groupId = group?.id ?? null;
+  const doGrupo = groupId != null;
 
   useEffect(() => {
     let ativo = true;
-    Promise.all([
-      communityService.members(community.id),
-      community.is_admin ? communityService.requests(community.id) : Promise.resolve([]),
-    ])
+    const carregar = groupId != null
+      ? communityService.groupMembers(community.id, groupId).then((r) => [r?.members || [], []])
+      : Promise.all([
+        communityService.members(community.id),
+        community.is_admin ? communityService.requests(community.id) : Promise.resolve([]),
+      ]);
+    carregar
       .then(([members, requests]) => { if (ativo) setEstado({ loading: false, members, requests }); })
       .catch((err) => { if (ativo) { setEstado((e) => ({ ...e, loading: false })); setErro(mensagemDeErro(err)); } });
     return () => { ativo = false; };
-  }, [community.id, community.is_admin, versao]);
+  }, [community.id, community.is_admin, groupId, versao]);
 
   const responder = async (userId, aprovar) => {
     setOcupado(userId);
@@ -468,7 +475,12 @@ function MembersContent({ community, onClose, onChanged }) {
   };
 
   return (
-    <Modal title="Participantes" subtitle={community.name} onClose={onClose} testId="members-modal">
+    <Modal
+      title={doGrupo ? 'Membros do grupo' : 'Participantes'}
+      subtitle={doGrupo ? [group.name, community.name].filter(Boolean).join(' · ') : community.name}
+      onClose={onClose}
+      testId={doGrupo ? 'group-members-modal' : 'members-modal'}
+    >
       {estado.requests.length ? (
         <section className="members-section" aria-label="Pedidos de entrada">
           <h3>Pedidos de entrada</h3>
@@ -491,7 +503,7 @@ function MembersContent({ community, onClose, onChanged }) {
         </section>
       ) : null}
       <section className="members-section" aria-label="Participantes">
-        <h3>{estado.loading ? 'Carregando…' : `${estado.members.length} participante${estado.members.length === 1 ? '' : 's'}`}</h3>
+        <h3>{estado.loading ? 'Carregando…' : doGrupo ? membros(estado.members.length) : participantes(estado.members.length)}</h3>
         <ul className="members-list">
           {estado.members.map((m) => {
             const souEu = String(m.id) === meuId;
@@ -529,4 +541,9 @@ function MembersContent({ community, onClose, onChanged }) {
 }
 export function MembersModal({ open, ...props }) {
   return open && props.community ? <MembersContent {...props} /> : null;
+}
+// Membros de um subgrupo: a mesma lista (Admin, Individual/Casal) e o mesmo
+// clique → perfil com Stories e Curtir / Dar Match.
+export function GroupMembersModal({ open, ...props }) {
+  return open && props.community && props.group ? <MembersContent {...props} /> : null;
 }

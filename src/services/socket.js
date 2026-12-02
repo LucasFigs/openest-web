@@ -10,6 +10,8 @@ const socket = io(getApiUrl(), {
   reconnectionDelay: 1000,
   reconnectionDelayMax: 5000,
   transports: ['websocket', 'polling'],
+  // Polling via túnel ngrok grátis: pula a página de aviso (ver api.js).
+  extraHeaders: { 'ngrok-skip-browser-warning': '1' },
 });
 
 socket.on('connect', markServerOnline);

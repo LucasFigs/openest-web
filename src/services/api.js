@@ -2,7 +2,10 @@ import axios from 'axios';
 import { getApiBaseUrl } from './apiBase';
 import { isNetworkError, markServerOffline, markServerOnline } from './serverStatus';
 
+// ngrok grátis: sem este cabeçalho o navegador recebe a página de aviso do
+// ngrok (HTML) no lugar do JSON. Inofensivo nas outras URLs.
 const api = axios.create({
+  headers: { 'ngrok-skip-browser-warning': '1' },
   baseURL: getApiBaseUrl(),
 });
 
