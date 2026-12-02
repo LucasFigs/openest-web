@@ -1,14 +1,14 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion as Motion, AnimatePresence } from 'framer-motion';
-import toast, { Toaster } from 'react-hot-toast';
 import './Discovery.css';
 
 import api from '../../services/api';
 import socket from '../../services/socket';
 import Loading from '../../components/Loading/Loading';
 import Filters from '../../components/Filters/Filters';
-import MatchPopup from '../../components/MatchPopup/MatchPopup';
+import MatchCelebrationModal from '../../components/MatchCelebration/MatchCelebrationModal';
+import { avisar, mensagemDaApi } from '../../services/feedback';
 import ReportModal from '../../components/ReportModal/ReportModal';
 import AppSidebar from '../../components/AppSidebar/AppSidebar';
 import SwipeCard from './SwipeCard';
@@ -157,7 +157,7 @@ const Discovery = () => {
       setPage(pageNum);
     } catch (err) {
       console.error('Buscar perfis:', err?.response?.status, err?.response?.data);
-      toast.error('Erro ao conectar com o servidor.');
+      avisar.erro('Erro ao conectar com o servidor.');
     } finally {
       setLoading(false);
       setLoadingMore(false);
@@ -204,12 +204,14 @@ const Discovery = () => {
         const { data } = await api.post(`/curtir/${alvo.id}`);
         const isMatch = data.match || data.isMatch || data.resultado === 'match' || false;
         if (isMatch) {
-          setMatchProfile(alvo);
+          // conversationId: o "Abrir chat" vai direto para a conversa do match
+          // (antes ia para /chat/<id do usuário>, que não é uma conversa).
+          setMatchProfile({ ...alvo, conversationId: data.conversationId ?? null });
           setShowMatch(true);
         }
       } catch (err) {
         console.error('Like:', err?.response?.status, err?.response?.data);
-        toast.error('Não foi possível registrar a curtida.');
+        avisar.erro('Não foi possível registrar a curtida.');
       }
     } else {
       try {
@@ -240,11 +242,11 @@ const Discovery = () => {
       // Rota real: POST /api/denunciar { reported_id, reason } (a mesma do
       // mobile). Antes era /denunciar/:id { motivo }, que não existe (404).
       await api.post('/denunciar', { reported_id: userId, reason, description: '' });
-      toast.success('Denúncia enviada com sucesso. Nossa equipe vai analisar o perfil.');
+      avisar.sucesso('Denúncia enviada com sucesso. Nossa equipe vai analisar o perfil.');
     } catch (err) {
       console.error('Denúncia:', err?.response?.status, err?.response?.data);
       // Ex.: "Você já possui uma denúncia pendente para este usuário."
-      toast.error(err?.response?.data?.error || 'Não foi possível registrar a denúncia agora.');
+      avisar.erro(mensagemDaApi(err, 'Não foi possível registrar a denúncia agora.'));
     } finally {
       setIsReportOpen(false);
     }
@@ -266,14 +268,13 @@ const Discovery = () => {
       animate={{ opacity: 1 }}
       transition={{ duration: 0.3 }}
     >
-      <Toaster position="top-right" />
-
+      {/* (O <Toaster> fica só no App: um segundo aqui duplicava todos os avisos.) */}
       <AppSidebar
         user={loggedUser}
         onReport={() => {
           // Só há o que denunciar com um perfil na tela.
           if (current) setIsReportOpen(true);
-          else toast('Nenhum perfil na tela para denunciar.');
+          else avisar.info('Nenhum perfil na tela para denunciar.');
         }}
         badges={{ '/chat': notificationBadge }}
       />
@@ -412,13 +413,17 @@ const Discovery = () => {
           currentFilters={activeFilters}
         />
 
-        <MatchPopup
-          isOpen={showMatch}
-          matchName={matchProfile?.name}
-          matchImg={matchProfile?.img?.[0]}
-          loggedUserImg={loggedUser?.foto}
+        {/* "É um Match!" — o mesmo modal de Quem curtiu você e Comunidades. */}
+        <MatchCelebrationModal
+          open={showMatch}
+          other={{ name: matchProfile?.name, avatar: matchProfile?.img?.[0] }}
+          onOpenChat={() => {
+            const conversa = matchProfile?.conversationId;
+            setShowMatch(false);
+            setMatchProfile(null);
+            navigate(conversa != null ? `/chat/${conversa}` : '/chat');
+          }}
           onClose={() => { setShowMatch(false); setMatchProfile(null); }}
-          onChat={() => navigate(`/chat/${matchProfile?.id}`)}
         />
 
         <ReportModal

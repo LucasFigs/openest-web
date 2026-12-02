@@ -83,8 +83,8 @@ describe('Testes de Busca e Match - L007', () => {
     // PASSO 4: Verificar match e clicar em "Conversar agora"
     // ============================================
     cy.get('body').then(($body) => {
-      if ($body.find('.match-btn-chat').length > 0) {
-        cy.get('.match-btn-chat').click();
+      if ($body.find('[data-testid=match-open-chat]').length > 0) {
+        cy.get('[data-testid=match-open-chat]').click();
         cy.log('✅ PASSO 4: Match detectado e clicou em Conversar agora');
       } else {
         cy.log('⚠️ Botão Conversar agora não apareceu');

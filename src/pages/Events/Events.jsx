@@ -5,6 +5,8 @@ import {
 } from 'lucide-react';
 import { AvatarStack, ConfirmedPreview, WhoIsGoingModal } from '../../components/ConfirmedUsers/ConfirmedUsers';
 import { frase1a1 } from '../../components/ConfirmedUsers/confirmados';
+import ConfirmDialog from '../Chat/components/ConfirmDialog';
+import { avisar, mensagemDaApi } from '../../services/feedback';
 import AppSidebar from '../../components/AppSidebar/AppSidebar';
 import './Events.css';
 
@@ -68,6 +70,9 @@ const Events = () => {
   const [isModalOpen,   setIsModalOpen]   = useState(false);
   // Lista "Quem vai" (comunidade) ou os dois participantes (1:1).
   const [quemVai,       setQuemVai]       = useState(null);
+  // Card escolhido para desistir (confirmação no tema) e envio em andamento.
+  const [desistindo,    setDesistindo]    = useState(null);
+  const [cancelando,    setCancelando]    = useState(false);
 
   // (removido um relógio que re-renderizava a página a cada segundo sem ser exibido)
 
@@ -95,16 +100,33 @@ const Events = () => {
     fetchEvents();
   }, [currentDate]);
 
-  // "Desistir" encerra o vínculo inteiro (evento agendado + match) no banco.
+  // "Desistir": no encontro agendado encerra o vínculo (evento + match); no
+  // CONVITE pendente só cancela/recusa o convite (o match continua).
   // Só tira o card da tela DEPOIS que a API confirma — se falhar, o card
   // continua lá e o erro aparece, em vez de sumir e voltar no refresh.
-  const handleCancelEvent = async (e, evento) => {
+  // Clique em Desistir/Cancelar/Recusar: confirma num modal do tema (sem window.confirm).
+  const handleCancelEvent = (e, evento) => {
     e.stopPropagation();
-    const pergunta = evento?.tipo === 'comunidade'
-      ? 'Desistir deste evento? Sua presença será cancelada e o evento continua para os outros participantes.'
-      : 'Tem a certeza que deseja cancelar este encontro?';
-    if (!window.confirm(pergunta)) return;
+    setDesistindo(evento);
+  };
+
+  const textoDaDesistencia = (evento) => {
+    if (evento?.tipo === 'comunidade') {
+      return { titulo: 'Desistir deste evento?', texto: 'Sua presença será cancelada e o evento continua para os outros participantes.', botao: 'Desistir' };
+    }
+    if (evento?.tipo === 'convite') {
+      return evento.confirmation === 'waiting_me'
+        ? { titulo: 'Recusar este convite?', texto: 'O match e a conversa continuam.', botao: 'Recusar' }
+        : { titulo: 'Cancelar o convite enviado?', texto: 'O match e a conversa continuam.', botao: 'Cancelar convite' };
+    }
+    return { titulo: 'Cancelar este encontro?', texto: 'O encontro sai da agenda de vocês dois.', botao: 'Cancelar encontro' };
+  };
+
+  const confirmarDesistencia = async () => {
+    const evento = desistindo;
+    if (!evento || cancelando) return;
     const eventId = typeof evento === 'object' ? evento.id : evento;
+    setCancelando(true);
     try {
       await api.delete(`/events/cancelar/${encodeURIComponent(eventId)}`, {
         // Rede de segurança: se o evento já tiver sumido, a API ainda resolve
@@ -113,10 +135,13 @@ const Events = () => {
       });
       setEvents(prev => prev.filter(ev => ev.id !== eventId));
       if (selectedEvent && selectedEvent.id === eventId) setIsModalOpen(false);
+      setDesistindo(null);
     } catch (error) {
       console.error('Erro ao cancelar o encontro:', error);
-      const detalhe = error?.response?.data?.error;
-      alert(detalhe ? `Erro ao cancelar o encontro: ${detalhe}` : 'Erro ao cancelar o encontro. Tente novamente.');
+      setDesistindo(null);
+      avisar.erro(mensagemDaApi(error, 'Erro ao cancelar o encontro. Tente novamente.'));
+    } finally {
+      setCancelando(false);
     }
   };
 
@@ -180,12 +205,15 @@ const Events = () => {
 
   // Evento de comunidade com presença confirmada: tem data, como um agendado.
   const ehComunidade = (ev) => ev?.tipo === 'comunidade';
+  // Convite enviado no chat que ainda espera resposta.
+  const ehConvite = (ev) => ev?.tipo === 'convite';
   const ehAgendado = (ev) => String(ev?.id || '').startsWith('sched-') || ev?.tipo === 'agendado' || ehComunidade(ev);
   // Selo por tipo (igual ao mobile): 1:1 verde com coração, comunidade roxa
   // com ícone de grupo, match ainda sem data neutro.
   const seloDe = (ev) => {
     if (ehComunidade(ev)) return { classe: 'is-community', Icon: UsersRound, texto: 'Comunidade' };
     if (ehAgendado(ev)) return { classe: 'is-confirmed', Icon: Heart, texto: 'Encontro 1:1' };
+    if (ehConvite(ev)) return { classe: 'is-pending', Icon: Hourglass, texto: ev.confirmation === 'waiting_me' ? 'Convite recebido' : 'Convite enviado' };
     return { classe: 'is-pending', Icon: UserRound, texto: 'A combinar' };
   };
   const fotoDe = (ev) => (Array.isArray(ev?.fotos) && ev.fotos.find(Boolean)) || null;
@@ -194,7 +222,7 @@ const Events = () => {
     <div className="events-page">
       <AppSidebar
         user={loggedUser}
-        onReport={() => alert('Para denunciar, abra o perfil do match na tela principal.')}
+        onReport={() => avisar.info('Para denunciar, abra o perfil da pessoa no chat ou no Descobrir.')}
       />
 
       <main className="events-content">
@@ -203,7 +231,7 @@ const Events = () => {
             <div>
               <h1 className="events-title">{selectedDay ? `Dia ${selectedDay}` : 'Encontros'}</h1>
               <p className="events-subtitle">
-                {selectedDay ? 'Encontros deste dia' : 'Matches e encontros marcados'}
+                {selectedDay ? 'Encontros deste dia' : 'Seus encontros e eventos confirmados'}
               </p>
             </div>
             {selectedDay ? (
@@ -247,7 +275,7 @@ const Events = () => {
                     </div>
 
                     <ul className="event-card__details">
-                      <li><CalendarDays size={15} aria-hidden="true" /> {agendado ? formatEventTime(event.data_encontro) : 'Data a combinar'}</li>
+                      <li><CalendarDays size={15} aria-hidden="true" /> {agendado || (ehConvite(event) && event.data_encontro) ? formatEventTime(event.data_encontro) : 'Data a combinar'}</li>
                       <li><MapPin size={15} aria-hidden="true" /> {event.local}</li>
                     </ul>
 
@@ -295,7 +323,7 @@ const Events = () => {
                         </button>
                       ) : null}
                       <button className="btn-ghost-danger" onClick={(e) => handleCancelEvent(e, event)}>
-                        Desistir
+                        {ehConvite(event) ? (event.confirmation === 'waiting_me' ? 'Recusar' : 'Cancelar convite') : 'Desistir'}
                       </button>
                     </div>
                   </article>
@@ -305,7 +333,7 @@ const Events = () => {
               <div className="events-empty">
                 <span className="events-empty__badge"><CalendarDays size={26} aria-hidden="true" /></span>
                 <h3>{selectedDay ? 'Nenhum encontro neste dia' : 'Nenhum encontro ainda'}</h3>
-                <p>Os encontros marcados com os seus matches aparecem aqui automaticamente.</p>
+                <p>Os convites de encontro enviados no chat e os eventos de comunidade confirmados aparecem aqui.</p>
               </div>
             )}
           </div>
@@ -364,12 +392,12 @@ const Events = () => {
             </div>
             <div className="event-modal__info">
               <span className={`event-status ${seloDe(selectedEvent).classe}`}>
-                {ehComunidade(selectedEvent) ? 'Evento da comunidade' : ehAgendado(selectedEvent) ? 'Encontro agendado' : 'Match confirmado'}
+                {ehComunidade(selectedEvent) ? 'Evento da comunidade' : ehAgendado(selectedEvent) ? 'Encontro agendado' : ehConvite(selectedEvent) ? 'Convite pendente' : 'Match confirmado'}
               </span>
               <h1 className="event-modal__title">{selectedEvent.titulo}</h1>
               <div className="event-modal__meta">
                 <span className="event-modal__meta-icon"><CalendarDays size={16} aria-hidden="true" /></span>
-                <div><label>{ehAgendado(selectedEvent) ? 'Data do encontro' : 'Data do match'}</label><p>{formatEventTime(selectedEvent.data_encontro)}</p></div>
+                <div><label>{ehAgendado(selectedEvent) ? 'Data do encontro' : ehConvite(selectedEvent) ? 'Data proposta' : 'Data do match'}</label><p>{formatEventTime(selectedEvent.data_encontro)}</p></div>
               </div>
               <div className="event-modal__meta">
                 <span className="event-modal__meta-icon"><MapPin size={16} aria-hidden="true" /></span>
@@ -412,6 +440,17 @@ const Events = () => {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={!!desistindo}
+        title={textoDaDesistencia(desistindo).titulo}
+        message={textoDaDesistencia(desistindo).texto}
+        confirmLabel={textoDaDesistencia(desistindo).botao}
+        cancelLabel="Voltar"
+        busy={cancelando}
+        onConfirm={confirmarDesistencia}
+        onCancel={() => { if (!cancelando) setDesistindo(null); }}
+      />
 
       <WhoIsGoingModal
         open={!!quemVai}
