@@ -5,8 +5,11 @@
 // barra de digitação (o servidor também bloqueia o envio).
 import React, { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft, Ban, Camera, ChevronDown, Copy, Eye, EyeOff, Image as ImageIcon, Loader2, Megaphone, Plus, Reply, Send, Users, X,
+  ArrowLeft, Ban, Camera, CheckCircle2, ChevronDown, Copy, Eye, EyeOff, Heart, Image as ImageIcon, Loader2, Megaphone, MessageCircle, Plus, Reply, Send, UserRound, Users, X,
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import MemberProfileModal from '../../components/MemberProfile/MemberProfileModal';
+import likesService, { enviarCurtida, mensagemDeErro as erroDaCurtida } from '../../services/likesService';
 import { AuthContext } from '../../contexts/AuthContext';
 import socket from '../../services/socket';
 import communityService, { mensagemDeErro } from '../../services/communityService';
@@ -39,6 +42,10 @@ export default function GroupChat({ communityId, groupId, community, onBack, onA
   const [enviando, setEnviando] = useState(false);
   const [respondendo, setRespondendo] = useState(null);
   const [acoes, setAcoes] = useState(null);
+  // Autor da mensagem: perfil aberto e relação comigo por pessoa.
+  const [perfilAutor, setPerfilAutor] = useState(null);
+  const [relacoes, setRelacoes] = useState({}); // { [userId]: { relationshipWithMe, conversationId } }
+  const navigate = useNavigate();
   const [anexoAberto, setAnexoAberto] = useState(false);
   const [arquivo, setArquivo] = useState(null);
   const [visor, setVisor] = useState(null);
@@ -207,12 +214,58 @@ export default function GroupChat({ communityId, groupId, community, onBack, onA
   const ehAvisos = !!grupo?.is_announcement;
   const nomeAutor = (m) => (String(m.sender_id) === meuId ? 'Você' : m.sender?.name || 'Alguém');
 
+  const guardarRelacao = (id, relacao) => setRelacoes((r) => ({ ...r, [String(id)]: relacao }));
+
+  // Abre o menu e, se a mensagem é de outra pessoa, descobre a relação com ela.
+  const abrirAcoes = (msg) => {
+    setAcoes(msg);
+    const id = msg?.sender_id != null ? String(msg.sender_id) : '';
+    if (!id || id === meuId || msg.type === 'system' || relacoes[id]) return;
+    likesService.profile(id)
+      .then((p) => guardarRelacao(id, { relationshipWithMe: p?.relationshipWithMe || 'none', conversationId: p?.conversationId ?? null }))
+      .catch(() => {});
+  };
+
+  const curtirAutor = async (msg) => {
+    const nome = msg.sender?.name || 'A pessoa';
+    try {
+      const nova = await enviarCurtida(String(msg.sender_id), { communityId });
+      guardarRelacao(msg.sender_id, nova);
+      onAviso?.(nova.relationshipWithMe === 'matched' ? `É um Match com ${nome}! 💜` : `Curtida enviada! ${nome} será notificado(a).`);
+    } catch (err) {
+      onAviso?.(erroDaCurtida(err));
+    }
+  };
+
+  const opcoesDoAutor = (msg) => {
+    const id = msg?.sender_id != null ? String(msg.sender_id) : '';
+    if (!id || id === meuId || msg.type === 'system') return [];
+    const nome = msg.sender?.name || 'Alguém';
+    const rel = relacoes[id];
+    const verPerfil = { key: 'profile', label: 'Ver perfil', description: nome, Icon: UserRound, onSelect: () => setPerfilAutor({ id, name: nome }) };
+    if (rel?.relationshipWithMe === 'matched') {
+      return [verPerfil, { key: 'private', label: 'Mensagem privada', Icon: MessageCircle, onSelect: () => navigate(`/chat/${rel.conversationId}`) }];
+    }
+    if (rel?.relationshipWithMe === 'liked_by_me') {
+      return [verPerfil, { key: 'liked', label: 'Curtida enviada', description: `Aguardando ${nome} curtir de volta`, Icon: CheckCircle2, onSelect: () => onAviso?.(`Você já curtiu ${nome}.`) }];
+    }
+    const deVolta = rel?.relationshipWithMe === 'liked_me';
+    return [verPerfil, {
+      key: 'like',
+      label: deVolta ? 'Curtir de volta (Dar Match)' : 'Curtir / Dar Match',
+      description: deVolta ? `${nome} curtiu você` : undefined,
+      Icon: Heart,
+      onSelect: () => curtirAutor(msg),
+    }];
+  };
+
   const opcoesDaMensagem = acoes ? [
     { key: 'reply', label: 'Responder', Icon: Reply, onSelect: () => { setRespondendo(acoes); textoRef.current?.focus(); } },
     ...(acoes.type === 'text' ? [{
       key: 'copy', label: 'Copiar', Icon: Copy,
       onSelect: () => navigator.clipboard?.writeText(acoes.content || '').then(() => onAviso?.('Mensagem copiada')),
     }] : []),
+    ...opcoesDoAutor(acoes),
   ] : [];
 
   const renderMensagem = (msg, i) => {
@@ -248,7 +301,7 @@ export default function GroupChat({ communityId, groupId, community, onBack, onA
         <div className={`msg-row ${minha ? 'is-mine' : 'is-theirs'} ${agrupada ? 'is-grouped' : ''} ${destaque === msg.id ? 'is-highlighted' : ''}`} data-msg-id={msg.id}>
           <div
             className={`bubble ${minha ? 'bubble--sent' : 'bubble--received'} ${agrupada ? '' : 'has-tail'} ${imagem ? 'bubble--media' : ''}`}
-            onContextMenu={(e) => { e.preventDefault(); setAcoes(msg); }}
+            onContextMenu={(e) => { e.preventDefault(); abrirAcoes(msg); }}
           >
             {!minha && !agrupada ? (
               <span className="bubble__sender">
@@ -284,7 +337,7 @@ export default function GroupChat({ communityId, groupId, community, onBack, onA
                 {meta}
               </span>
             )}
-            <button type="button" className="bubble__menu" onClick={() => setAcoes(msg)} aria-label="Ações da mensagem">
+            <button type="button" className="bubble__menu" onClick={() => abrirAcoes(msg)} aria-label="Ações da mensagem">
               <ChevronDown size={16} aria-hidden="true" />
             </button>
           </div>
@@ -391,6 +444,15 @@ export default function GroupChat({ communityId, groupId, community, onBack, onA
       />
       {arquivo ? <ImagePreviewModal file={arquivo} onClose={() => setArquivo(null)} onSend={enviarFoto} /> : null}
       {visor ? <ViewOnceViewer url={visor.url} caption={visor.caption} onClose={() => setVisor(null)} /> : null}
+      <MemberProfileModal
+        open={!!perfilAutor}
+        userId={perfilAutor?.id}
+        name={perfilAutor?.name}
+        communityId={communityId}
+        communityName={community?.name}
+        onClose={() => setPerfilAutor(null)}
+        onRelationChange={guardarRelacao}
+      />
     </section>
   );
 }

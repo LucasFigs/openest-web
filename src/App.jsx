@@ -22,6 +22,7 @@ import TermsOfUse from './pages/Legal/TermsOfUse';
 import PrivacyPolicy from './pages/Legal/PrivacyPolicy';
 import Events from './pages/Events/Events';
 import Communities from './pages/Communities/Communities';
+import Likes from './pages/Likes/Likes';
 import { traduzirRotaLegada } from './pages/Communities/communityRoutes';
 
 // URLs antigas das Comunidades (/comunidades/...) levam para /communities/...
@@ -92,6 +93,7 @@ function App() {
               {/* Comunidades: lista · hub · grupo · eventos (ver communityRoutes.js) */}
               <Route path="/communities/:communityId?/:section?/:groupId?" element={<Communities />} />
               <Route path="/comunidades/*" element={<RedirectComunidades />} />
+              <Route path="/likes" element={<Likes />} />
 
               <Route 
                 path="/admin" 

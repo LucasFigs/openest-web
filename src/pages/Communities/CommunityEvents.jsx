@@ -6,8 +6,11 @@ import communityService, { mensagemDeErro } from '../../services/communityServic
 import { diaEMes, formatarDataEvento } from './communityUtils';
 import { CreateEventModal } from './CommunityModals';
 import ConfirmDialog from '../Chat/components/ConfirmDialog';
+import { ConfirmedPreview, WhoIsGoingModal } from '../../components/ConfirmedUsers/ConfirmedUsers';
 
-function EventCard({ evento, passado, podeApagar, ocupado, onRsvp, onApagar }) {
+function EventCard({ evento, passado, podeApagar, ocupado, onRsvp, onApagar, onVerConfirmados }) {
+  const confirmados = Array.isArray(evento.confirmedUsers) ? evento.confirmedUsers : [];
+  const total = evento.confirmedCount ?? evento.going_count ?? confirmados.length;
   const { dia, mes } = diaEMes(evento.event_date);
   return (
     <li className={`community-event ${passado ? 'is-past' : ''}`} data-testid={`community-event-${evento.id}`}>
@@ -20,7 +23,17 @@ function EventCard({ evento, passado, podeApagar, ocupado, onRsvp, onApagar }) {
         <p><Clock size={14} aria-hidden="true" /> {formatarDataEvento(evento.event_date)}</p>
         {evento.location ? <p><MapPin size={14} aria-hidden="true" /> {evento.location}</p> : null}
         {evento.description ? <p className="community-event__description">{evento.description}</p> : null}
-        <p className="community-event__count"><Users size={14} aria-hidden="true" /> {evento.going_count} confirmado{evento.going_count === 1 ? '' : 's'}</p>
+        <button
+          type="button"
+          className="community-event__count"
+          onClick={() => onVerConfirmados(evento)}
+          disabled={!confirmados.length}
+          data-testid={`event-count-${evento.id}`}
+        >
+          <Users size={14} aria-hidden="true" /> {total} confirmado{total === 1 ? '' : 's'}
+        </button>
+        {/* Quem vai: avatares + nomes; clique abre a lista completa. */}
+        <ConfirmedPreview users={confirmados} prefix={passado ? 'Foram' : 'Vão'} onOpen={() => onVerConfirmados(evento)} testId={`event-going-${evento.id}`} />
       </div>
       <div className="community-event__actions">
         {!passado ? (
@@ -51,6 +64,7 @@ export default function CommunityEvents({ community, meuId, onBack, onAviso, onC
   const [criando, setCriando] = useState(false);
   const [ocupado, setOcupado] = useState(null);
   const [apagando, setApagando] = useState(null);
+  const [quemVai, setQuemVai] = useState(null);
 
   useEffect(() => {
     let ativo = true;
@@ -113,7 +127,7 @@ export default function CommunityEvents({ community, meuId, onBack, onAviso, onC
             {estado.upcoming.length ? (
               <ul className="community-event-list">
                 {estado.upcoming.map((e) => (
-                  <EventCard key={e.id} evento={e} podeApagar={podeApagar(e)} ocupado={ocupado === e.id} onRsvp={rsvp} onApagar={setApagando} />
+                  <EventCard key={e.id} evento={e} podeApagar={podeApagar(e)} ocupado={ocupado === e.id} onRsvp={rsvp} onApagar={setApagando} onVerConfirmados={setQuemVai} />
                 ))}
               </ul>
             ) : <p className="community-empty">Nenhum evento marcado. Que tal criar o primeiro?</p>}
@@ -122,7 +136,7 @@ export default function CommunityEvents({ community, meuId, onBack, onAviso, onC
             {estado.past.length ? (
               <ul className="community-event-list">
                 {estado.past.map((e) => (
-                  <EventCard key={e.id} evento={e} passado podeApagar={podeApagar(e)} onRsvp={rsvp} onApagar={setApagando} />
+                  <EventCard key={e.id} evento={e} passado podeApagar={podeApagar(e)} onRsvp={rsvp} onApagar={setApagando} onVerConfirmados={setQuemVai} />
                 ))}
               </ul>
             ) : <p className="community-empty">Nada por aqui ainda.</p>}
@@ -144,6 +158,14 @@ export default function CommunityEvents({ community, meuId, onBack, onAviso, onC
         confirmLabel="Apagar evento"
         onConfirm={apagar}
         onCancel={() => setApagando(null)}
+      />
+      <WhoIsGoingModal
+        open={!!quemVai}
+        users={quemVai?.confirmedUsers || []}
+        subtitle={quemVai ? `${quemVai.title} · ${(quemVai.confirmedUsers || []).length} confirmado${(quemVai.confirmedUsers || []).length === 1 ? '' : 's'}` : ''}
+        communityId={community.id}
+        communityName={community.name}
+        onClose={() => setQuemVai(null)}
       />
     </section>
   );
