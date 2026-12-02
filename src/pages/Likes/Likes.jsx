@@ -46,11 +46,18 @@ export default function Likes() {
     return () => socket.off('new_like_received', carregar);
   }, [carregar]);
 
-  const tirar = (id) => setLikes((lista) => {
-    const nova = lista.filter((l) => String(l.id) !== String(id));
-    setLikesCount(nova.length);
-    return nova;
-  });
+  // Updater PURO: só calcula a lista nova.
+  const tirar = (id) => setLikes((lista) => lista.filter((l) => String(l.id) !== String(id)));
+
+  // O badge da barra lateral acompanha a lista DEPOIS da renderização. Antes
+  // ele era publicado de dentro do updater do setLikes: o React roda o updater
+  // enquanto renderiza <Likes>, e o aviso aos ouvintes mudava o estado da
+  // barra lateral no meio ("Cannot update a component while rendering a
+  // different component"). Sem lista carregada (ou com erro) não publica.
+  useEffect(() => {
+    if (estado.loading || estado.erro) return;
+    setLikesCount(likes.length);
+  }, [likes, estado.loading, estado.erro]);
   const origem = (like) => (like.communityId ? { source: 'community', communityId: like.communityId } : {});
 
   const passar = async (like) => {

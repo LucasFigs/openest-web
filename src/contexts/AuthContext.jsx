@@ -1,10 +1,13 @@
 import React, { createContext, useState, useEffect, useCallback, useRef } from 'react';
-import api from '../services/api';
+import api, { definirAoExpirarSessao } from '../services/api';
 import { getUserAvatar } from '../utils/avatar';
 import { connectSocket, disconnectSocket } from '../services/socket';
 
 // Token do admin offline (não existe no backend): não abre socket com ele.
 const OFFLINE_ADMIN_TOKEN = 'fake-jwt-token-admin';
+
+// Por que a sessão caiu ('expirada' | 'banida'): a tela de login lê e mostra.
+export const AVISO_SESSAO_KEY = 'openest:aviso-sessao';
 
 // Campos de foto sempre coerentes: `avatar` é recalculado das fotos (a 1ª da
 // galeria ou o foto_url), para nunca ficar com uma foto antiga.
@@ -101,18 +104,22 @@ export const AuthProvider = ({ children }) => {
 
   // Atualiza campos do usuário logado (ex.: foto_url/photos após mudar a
   // galeria) para a barra lateral refletir na hora, sem F5.
+  // Updater PURO: a gravação no localStorage fica no efeito logo abaixo.
   const updateUser = useCallback((partial) => {
-    setUser((atual) => {
-      if (!atual) return atual;
-      const next = comAvatar({ ...atual, ...partial });
-      try {
-        localStorage.setItem('user', JSON.stringify(next));
-      } catch {
-        // armazenamento indisponível: fica só em memória
-      }
-      return next;
-    });
+    setUser((atual) => (atual ? comAvatar({ ...atual, ...partial }) : atual));
   }, []);
+
+  // Sessão alterada (updateUser, login...) → salva no localStorage. Antes a
+  // gravação ficava DENTRO do updater do setUser, que o React roda durante a
+  // renderização (e duas vezes no StrictMode). Sem usuário não grava nada.
+  useEffect(() => {
+    if (!user) return;
+    try {
+      localStorage.setItem('user', JSON.stringify(user));
+    } catch {
+      // armazenamento indisponível: fica só em memória
+    }
+  }, [user]);
 
   // Foto do usuário logado: o login devolvia só { id, name, email } e a sessão
   // ficava sem foto_url/photos (o "É um Match!" caía nas iniciais). Ao abrir a
@@ -141,6 +148,25 @@ export const AuthProvider = ({ children }) => {
     localStorage.removeItem('token');
     setUser(null);
   };
+
+  // Token vencido, inválido ou conta banida (401 em qualquer chamada): sai da
+  // sessão e abre o login com o aviso. Recarrega a página de propósito: zera o
+  // socket, os timers e o estado de todas as telas (nada fica "carregando").
+  useEffect(() => {
+    definirAoExpirarSessao((motivo) => {
+      perfilSincronizado.current = null;
+      localStorage.removeItem('user');
+      localStorage.removeItem('token');
+      disconnectSocket();
+      try {
+        sessionStorage.setItem(AVISO_SESSAO_KEY, motivo);
+      } catch {
+        // sem sessionStorage: abre o login sem o aviso
+      }
+      window.location.replace('/login');
+    });
+    return () => definirAoExpirarSessao(null);
+  }, []);
 
   return (
     // AQUI ESTÁ O SEGREDO: O 'register' agora foi adicionado à lista de valores!

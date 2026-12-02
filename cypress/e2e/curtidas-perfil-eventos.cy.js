@@ -97,7 +97,23 @@ describe('Curtidas, perfil de membro e confirmados', () => {
         ? { statusCode: 201, body: { matched: false, status: 'passed' } }
         : { statusCode: 201, body: { matched: true, status: 'matched', conversationId: 41 } });
     }).as('interagir');
-    cy.visit(`${APP}/likes`, { onBeforeLoad: sessao });
+    // O "Abrir chat" leva à conversa 41: ela também é simulada (sem isso o
+    // pedido escapava para a API real do notebook pela reserva localhost:3000,
+    // voltava 401 com o token de teste e a sessão — corretamente — caía).
+    cy.intercept('GET', '**/api/conversas', [{
+      id: 41, other_user_id: BIA.id, name: 'Bia Lima', avatar: null, img: null, timestamp: agora,
+      lastMessage: null, last_message: null, unreadCount: 0,
+      other_user: { ...BIA, photos: [], foto_url: null, age: 29, bio: null, gender: null, is_discreet: false, location: null, location_label: null },
+    }]);
+    cy.intercept('GET', '**/api/41/mensagens*', { messages: [], pagination: { total: 0, page: 1, limit: 20, hasNext: false } });
+    // O badge da barra lateral era atualizado DENTRO do updater do setLikes
+    // (durante a renderização de <Likes>): o React avisava no console.
+    cy.visit(`${APP}/likes`, {
+      onBeforeLoad: (win) => {
+        sessao(win);
+        cy.spy(win.console, 'error').as('consoleError');
+      },
+    });
 
     cy.get('[aria-label="Quem curtiu você"]').should('have.attr', 'aria-current', 'page').find('.app-sidebar__badge').should('contain', '2');
     cy.get('[data-testid=likes-page]').should('contain', '2 curtidas esperando resposta');
@@ -119,6 +135,10 @@ describe('Curtidas, perfil de membro e confirmados', () => {
     cy.get('[data-testid=match-later]').should('contain', 'Depois');
     cy.get('[data-testid=match-open-chat]').should('contain', 'Abrir chat').click();
     cy.location('pathname').should('eq', '/chat/41');
+    cy.get('@consoleError').then((spy) => {
+      const avisos = spy.getCalls().map((c) => String(c.args[0])).filter((m) => /Cannot update a component/.test(m));
+      expect(avisos, 'setState de outro componente durante a renderização').to.deep.equal([]);
+    });
   });
 
   it('chat de grupo: o menu da mensagem tem Ver perfil e Curtir / Dar Match', () => {
