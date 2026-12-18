@@ -1,5 +1,5 @@
-import React, { useState, useContext } from 'react';
-import { AuthContext } from '../../contexts/AuthContext';
+import React, { useState, useContext, useEffect } from 'react';
+import { AuthContext, AVISO_SESSAO_KEY } from '../../contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, X } from 'lucide-react';
 import './Login.css';
@@ -13,8 +13,26 @@ function mensagemDeErroLogin(error) {
   if (!status) return 'Não foi possível conectar ao servidor. Tentando de novo em instantes...';
   if (status === 403) return error.response.data?.message || 'Acesso negado.';
   if (status === 400) return 'Informe e-mail e senha.';
+  // Muitas senhas erradas seguidas: a API pede para esperar (antes aparecia
+  // "senha incorreta" mesmo com a senha certa).
+  if (status === 429) return error.response.data?.message || 'Muitas tentativas. Aguarde alguns minutos e tente de novo.';
   if (status >= 500) return 'O servidor teve um problema. Tente de novo.';
   return 'E-mail ou senha incorretos. Confira e tente de novo.';
+}
+
+// A sessão caiu (token vencido ou conta banida): o login abre com o aviso.
+const AVISOS_DE_SESSAO = {
+  expirada: 'Sua sessão expirou. Entre de novo para continuar.',
+  banida: 'Sua conta foi banida por violação das nossas diretrizes.',
+};
+// Só LÊ (é o inicializador do estado, que o React roda na renderização); o
+// aviso é apagado num efeito depois de montar, para aparecer uma vez só.
+function lerAvisoDeSessao() {
+  try {
+    return AVISOS_DE_SESSAO[sessionStorage.getItem(AVISO_SESSAO_KEY)] || '';
+  } catch {
+    return '';
+  }
 }
 
 export default function Login() {
@@ -22,7 +40,14 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [enviando, setEnviando] = useState(false);
-  const [erro, setErro] = useState('');
+  const [erro, setErro] = useState(lerAvisoDeSessao);
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem(AVISO_SESSAO_KEY);
+    } catch {
+      // sem sessionStorage: nada a apagar
+    }
+  }, []);
   const { login } = useContext(AuthContext);
   const navigate = useNavigate();
 

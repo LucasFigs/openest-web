@@ -17,6 +17,33 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// Sessão expirada / token inválido / conta banida: qualquer 401 de uma
+// chamada AUTENTICADA encerra a sessão e leva ao login (o AuthContext registra
+// o que fazer). Antes não havia tratamento global: com o token vencido cada
+// tela ficava vazia, com erro solto ou carregando para sempre.
+// Ficam de fora: o próprio login/cadastro (senha errada também é 401, mas sem
+// token) e o admin offline de demonstração (token falso, sem backend).
+const TOKEN_ADMIN_OFFLINE = 'fake-jwt-token-admin';
+let aoExpirarSessao = null;
+let sessaoEncerrada = false;
+export const definirAoExpirarSessao = (fn) => {
+  aoExpirarSessao = fn;
+  sessaoEncerrada = false;
+};
+
+export function tratarNaoAutorizado(error) {
+  if (error?.response?.status !== 401 || sessaoEncerrada || !aoExpirarSessao) return false;
+  const headers = error.config?.headers || {};
+  const enviouToken = Boolean(headers.Authorization || headers.authorization);
+  const url = String(error.config?.url || '');
+  if (!enviouToken || /\/users\/(login|register)(\?|$)/.test(url)) return false;
+  const token = localStorage.getItem('token');
+  if (!token || token === TOKEN_ADMIN_OFFLINE) return false;
+  sessaoEncerrada = true; // vários pedidos falhando juntos: encerra uma vez só
+  aoExpirarSessao(error.response.data?.code === 'account_banned' ? 'banida' : 'expirada');
+  return true;
+}
+
 // Aviso "Conectando ao servidor Openest...": qualquer resposta HTTP prova que
 // o backend está de pé; só erro de rede (sem resposta) liga o aviso.
 api.interceptors.response.use(
@@ -27,6 +54,7 @@ api.interceptors.response.use(
   (error) => {
     if (isNetworkError(error)) markServerOffline();
     else if (error?.response) markServerOnline();
+    tratarNaoAutorizado(error);
     return Promise.reject(error);
   },
 );
