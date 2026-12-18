@@ -309,3 +309,29 @@
 @media (max-width: 760px) {
   .events-content { padding: 16px 16px 88px; }
 }
+
+/* 1:1: os dois avatares e quem já confirmou (clique abre a lista). */
+.event-card__confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.event-card__confirm span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.event-card__confirm.is-ok { color: var(--color-success-text); }
+.event-card__confirm:hover span { text-decoration: underline; }

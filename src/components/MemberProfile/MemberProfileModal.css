@@ -1,0 +1,166 @@
+/* Perfil de membro: Stories (9:16) + informações e ação. Fica acima dos
+   modais das Comunidades (z-index 1000). */
+.member-profile-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.72);
+}
+
+.member-profile {
+  position: relative;
+  display: flex;
+  width: min(820px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  box-shadow: var(--shadow-lg);
+}
+
+.member-profile__close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 3;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  cursor: pointer;
+}
+
+.member-profile__stories {
+  flex: 0 0 auto;
+  width: min(380px, 48vw);
+  background: #000;
+}
+.member-profile__stories .stories,
+.member-profile__stories .stories--empty {
+  aspect-ratio: 9 / 16;
+  height: 100%;
+  max-height: calc(100vh - 32px);
+}
+.member-profile__loading {
+  aspect-ratio: 9 / 16;
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+
+.member-profile__info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 28px 24px 24px;
+  overflow-y: auto;
+}
+.member-profile__info h2 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+.member-profile__info h2 span {
+  font-weight: 500;
+  color: var(--color-text-secondary);
+}
+.member-profile__tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.member-profile__badge {
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.member-profile__muted,
+.member-profile__community {
+  color: var(--color-text-secondary);
+  font-size: 0.88rem;
+}
+.member-profile__community {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.member-profile__bio {
+  margin: 0;
+  line-height: 1.5;
+  white-space: pre-line;
+}
+.member-profile__feedback {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--color-success-text);
+}
+.member-profile__feedback.is-error,
+.member-profile__error {
+  color: var(--color-danger-text, #c62828);
+}
+.member-profile__action {
+  margin-top: auto;
+  min-height: 48px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 20px;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-weight: 700;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+.member-profile__action:hover:not(:disabled) {
+  background: var(--color-primary-pressed);
+}
+.member-profile__action.is-highlight {
+  background: #2fb36f;
+  color: #fff;
+}
+.member-profile__action.is-done {
+  background: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+  cursor: default;
+}
+
+@media (max-width: 640px) {
+  .member-profile {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .member-profile__stories {
+    width: 100%;
+  }
+  .member-profile__stories .stories,
+  .member-profile__stories .stories--empty,
+  .member-profile__loading {
+    aspect-ratio: auto;
+    height: 62vh;
+  }
+  .member-profile__info {
+    overflow: visible;
+  }
+}
+
+.member-profile .spin { animation: member-profile-spin 0.9s linear infinite; }
+@keyframes member-profile-spin { to { transform: rotate(360deg); } }

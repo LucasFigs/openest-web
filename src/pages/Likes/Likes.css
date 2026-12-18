@@ -1,0 +1,201 @@
+/* "Quem curtiu você": grade de cards com foto, selo da comunidade e ações. */
+.likes-page {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  background: var(--color-background);
+  color: var(--color-text-primary);
+  text-align: left;
+}
+.likes-main {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 28px clamp(16px, 4vw, 48px);
+}
+.likes-header h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 1.6rem;
+}
+.likes-header h1 svg { color: var(--color-primary); }
+.likes-header p {
+  margin: 4px 0 20px;
+  color: var(--color-text-secondary);
+}
+.likes-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-secondary);
+}
+.likes-spin { animation: likes-spin 0.9s linear infinite; }
+@keyframes likes-spin { to { transform: rotate(360deg); } }
+
+.likes-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
+}
+.like-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+.like-card__photo {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  padding: 0;
+  border: 0;
+  display: grid;
+  place-items: center;
+  background: var(--color-surface-muted);
+  cursor: pointer;
+}
+.like-card__photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.like-card__count {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+.like-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+}
+.like-card__body strong { font-size: 1.05rem; }
+.like-card__body p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.like-card__tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.like-card__community {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-soft);
+  color: var(--color-accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.like-card__actions {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 6px;
+}
+.like-btn {
+  width: 50px;
+  height: 50px;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+.like-btn:hover:not(:disabled) { transform: scale(1.06); }
+.like-btn:disabled { opacity: 0.6; cursor: default; }
+.like-btn--pass {
+  background: var(--color-surface-muted);
+  color: #e5484d;
+}
+.like-btn--match {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.likes-empty {
+  max-width: 420px;
+  margin: 60px auto;
+  text-align: center;
+}
+.likes-empty__icon {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 12px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--color-primary-soft);
+  color: var(--color-accent);
+}
+.likes-empty h2 { margin: 0 0 6px; font-size: 1.15rem; }
+.likes-empty p { margin: 0; color: var(--color-text-secondary); line-height: 1.5; }
+
+.likes-match-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.6);
+}
+.likes-match {
+  width: min(360px, 100%);
+  padding: 28px 24px 20px;
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+  text-align: center;
+}
+.likes-match > svg { color: var(--color-primary); }
+.likes-match h2 { margin: 8px 0 4px; }
+.likes-match p { margin: 0 0 18px; color: var(--color-text-secondary); }
+.likes-match__actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+.like-btn-text,
+.like-btn-primary {
+  min-height: 42px;
+  padding: 0 18px;
+  border-radius: var(--radius-pill);
+  border: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.like-btn-text { background: var(--color-surface-muted); color: var(--color-text-primary); }
+.like-btn-primary { background: var(--color-primary); color: var(--color-on-primary); }
+
+@media (max-width: 700px) {
+  .likes-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+}

@@ -4,7 +4,8 @@
 // item ativo vem da rota atual e os ícones são vetoriais (Lucide).
 import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { CalendarDays, Flame, MessageCircle, Settings, ShieldAlert, UsersRound } from 'lucide-react';
+import { CalendarDays, Flame, Heart, MessageCircle, Settings, ShieldAlert, UsersRound } from 'lucide-react';
+import { useLikesCount } from '../../services/likesService';
 import './AppSidebar.css';
 
 const ITEMS = [
@@ -13,6 +14,8 @@ const ITEMS = [
   { path: '/events', label: 'Encontros', Icon: CalendarDays },
   // Logo abaixo do calendário (Encontros).
   { path: '/communities', label: 'Comunidades', Icon: UsersRound },
+  // "Quem curtiu você": contador de curtidas recebidas em tempo real.
+  { path: '/likes', label: 'Quem curtiu você', Icon: Heart },
 ];
 
 function Initials({ name }) {
@@ -27,7 +30,9 @@ function Initials({ name }) {
 }
 
 // `badges`: contadores por rota, ex.: { '/chat': 3 }.
-export default function AppSidebar({ user, onReport, badges = {} }) {
+export default function AppSidebar({ user, onReport, badges: badgesDaPagina = {} }) {
+  const curtidas = useLikesCount();
+  const badges = { '/likes': curtidas, ...badgesDaPagina };
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [fotoFalhou, setFotoFalhou] = useState(false);

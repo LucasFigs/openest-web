@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
-  CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, Heart, MapPin, MessageCircle, UserRound, UsersRound, X,
+  CalendarDays, CalendarPlus, CheckCheck, ChevronLeft, ChevronRight, Heart, Hourglass, MapPin, MessageCircle, UserRound, UsersRound, X,
 } from 'lucide-react';
+import { AvatarStack, ConfirmedPreview, WhoIsGoingModal } from '../../components/ConfirmedUsers/ConfirmedUsers';
+import { frase1a1 } from '../../components/ConfirmedUsers/confirmados';
 import AppSidebar from '../../components/AppSidebar/AppSidebar';
 import './Events.css';
 
@@ -64,6 +66,8 @@ const Events = () => {
 
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [isModalOpen,   setIsModalOpen]   = useState(false);
+  // Lista "Quem vai" (comunidade) ou os dois participantes (1:1).
+  const [quemVai,       setQuemVai]       = useState(null);
 
   // (removido um relógio que re-renderizava a página a cada segundo sem ser exibido)
 
@@ -247,6 +251,21 @@ const Events = () => {
                       <li><MapPin size={15} aria-hidden="true" /> {event.local}</li>
                     </ul>
 
+                    {ehComunidade(event) ? (
+                      <ConfirmedPreview users={event.confirmedUsers || []} onOpen={() => setQuemVai(event)} testId={`event-going-${event.id}`} />
+                    ) : frase1a1(event) && event.participants?.length ? (
+                      <button
+                        type="button"
+                        className={`event-card__confirm ${event.confirmation === 'confirmed' ? 'is-ok' : ''}`}
+                        onClick={(e) => { e.stopPropagation(); setQuemVai(event); }}
+                        data-testid={`event-confirm-${event.id}`}
+                      >
+                        <AvatarStack users={event.participants} max={2} size={24} />
+                        {event.confirmation === 'confirmed' ? <CheckCheck size={15} aria-hidden="true" /> : <Hourglass size={14} aria-hidden="true" />}
+                        <span>{frase1a1(event)}</span>
+                      </button>
+                    ) : null}
+
                     <div className="event-card__actions">
                       {agendado ? (
                         <a
@@ -393,6 +412,18 @@ const Events = () => {
           </div>
         </div>
       )}
+
+      <WhoIsGoingModal
+        open={!!quemVai}
+        title={quemVai && ehComunidade(quemVai) ? 'Quem vai' : 'Participantes'}
+        users={quemVai ? (ehComunidade(quemVai) ? quemVai.confirmedUsers : quemVai.participants) || [] : []}
+        subtitle={quemVai ? (ehComunidade(quemVai)
+          ? `${quemVai.titulo || quemVai.matchName} · ${(quemVai.confirmedUsers || []).length} confirmado${(quemVai.confirmedUsers || []).length === 1 ? '' : 's'}`
+          : frase1a1(quemVai)) : ''}
+        communityId={quemVai?.communityId}
+        communityName={quemVai && ehComunidade(quemVai) ? quemVai.matchName : undefined}
+        onClose={() => setQuemVai(null)}
+      />
     </div>
   );
 };
