@@ -8,6 +8,15 @@ import logoFogo from "../../assets/images/LOGO.png";
 import logoNome from "../../assets/images/NOME.png";
 import logoGoogle from "../../assets/images/google.png";
 
+function mensagemDeErroLogin(error) {
+  const status = error?.response?.status;
+  if (!status) return 'Não foi possível conectar ao servidor. Tentando de novo em instantes...';
+  if (status === 403) return error.response.data?.message || 'Acesso negado.';
+  if (status === 400) return 'Informe e-mail e senha.';
+  if (status >= 500) return 'O servidor teve um problema. Tente de novo.';
+  return 'E-mail ou senha incorretos. Confira e tente de novo.';
+}
+
 export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -32,8 +41,9 @@ export default function Login() {
       }
     } catch (error) {
       console.error("Erro na autenticação:", error);
-      // Erro na própria tela (antes era um alert() do navegador).
-      setErro('E-mail ou senha incorretos. Confira e tente de novo.');
+      // Erro na própria tela (antes era um alert() do navegador). Servidor
+      // fora do ar não é "senha incorreta".
+      setErro(mensagemDeErroLogin(error));
     } finally {
       setEnviando(false);
     }

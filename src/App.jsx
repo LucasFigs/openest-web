@@ -6,6 +6,7 @@ import { Toaster } from 'react-hot-toast';
 // Componentes Universais
 import Loading from './components/Loading/Loading';
 import NotificationListener from './components/NotificationListener/NotificationListener';
+import ServerStatusBanner from './components/ServerStatusBanner/ServerStatusBanner';
 
 // Páginas
 import Welcome from "./pages/welcome/Welcome";
@@ -46,6 +47,9 @@ function App() {
             }
           }}
         />
+
+        {/* Aviso discreto quando o backend (notebook/túnel) está fora do ar */}
+        <ServerStatusBanner />
 
         {/* Front-1 — toast de nova mensagem/match (só logado) */}
         {authenticated && <NotificationListener />}

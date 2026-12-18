@@ -47,13 +47,36 @@ const RegisterPage = () => {
         {
           // Antes, data, bio, status e foto eram coletados aqui e descartados:
           // a rota de cadastro só grava nome, e-mail e senha.
+          // Perfil e foto são independentes: se um falhar, o outro ainda é
+          // salvo (antes, uma falha no perfil pulava o envio da foto). O que
+          // foi salvo volta para o usuário logado (foto na barra lateral já).
           afterCreate: async () => {
-            await userService.updateProfile({
-              birth_date: birthDate,
-              bio: formData.bio,
-              status_relacionamento: formData.relationshipStatus,
-            });
-            if (formData.photo) await userService.uploadPhoto(formData.photo);
+            const salvo = {};
+            let falha = null;
+            try {
+              const resp = await userService.updateProfile({
+                birth_date: birthDate,
+                bio: formData.bio,
+                status_relacionamento: formData.relationshipStatus,
+              });
+              Object.assign(salvo, resp?.user || {});
+            } catch (err) {
+              falha = err;
+            }
+            if (formData.photo) {
+              try {
+                const { url, photos } = await userService.uploadGalleryPhoto(formData.photo);
+                salvo.foto_url = url;
+                salvo.photos = photos && photos.length ? photos : [url];
+              } catch (err) {
+                falha = falha || err;
+              }
+            }
+            if (falha) {
+              falha.salvoParcial = salvo;
+              throw falha;
+            }
+            return salvo;
           },
         },
       );

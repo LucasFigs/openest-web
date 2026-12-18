@@ -237,11 +237,14 @@ const Discovery = () => {
   // ── Denúncia ───────────────────────────────────────────────────────────────
   const handleReportSubmit = useCallback(async (userId, reason) => {
     try {
-      await api.post(`/denunciar/${userId}`, { motivo: reason });
+      // Rota real: POST /api/denunciar { reported_id, reason } (a mesma do
+      // mobile). Antes era /denunciar/:id { motivo }, que não existe (404).
+      await api.post('/denunciar', { reported_id: userId, reason, description: '' });
       toast.success('Denúncia enviada com sucesso. Nossa equipe vai analisar o perfil.');
     } catch (err) {
       console.error('Denúncia:', err?.response?.status, err?.response?.data);
-      toast.error('Não foi possível registrar a denúncia agora.');
+      // Ex.: "Você já possui uma denúncia pendente para este usuário."
+      toast.error(err?.response?.data?.error || 'Não foi possível registrar a denúncia agora.');
     } finally {
       setIsReportOpen(false);
     }
