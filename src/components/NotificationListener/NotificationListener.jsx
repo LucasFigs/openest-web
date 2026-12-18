@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import socket from '../../services/socket';
+import { rotaComunidade } from '../../pages/Communities/communityRoutes';
 
 // Front-1 — Banner/toast de notificação estilo Instagram para o WEB.
 // Escuta os eventos de socket `notification` (nova mensagem) e `new_match`
@@ -23,9 +24,11 @@ export default function NotificationListener() {
   }, [navigate]);
 
   useEffect(() => {
-    function showToast({ name, message, avatar, conversationId, isMatch }) {
+    function showToast({ name, message, avatar, conversationId, isMatch, path }) {
       // Não notifica a conversa que já está aberta na tela.
       if (conversationId != null && window.location.pathname.includes(`/chat/${conversationId}`)) return;
+      // Destino do clique: a conversa ou outra tela (ex.: uma comunidade).
+      const destino = path || (conversationId != null ? `/chat/${conversationId}` : null);
 
       toast.custom(
         (t) => (
@@ -34,12 +37,12 @@ export default function NotificationListener() {
             tabIndex={0}
             onClick={() => {
               toast.dismiss(t.id);
-              if (conversationId != null) navigateRef.current(`/chat/${conversationId}`);
+              if (destino) navigateRef.current(destino);
             }}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && conversationId != null) {
+              if (e.key === 'Enter' && destino) {
                 toast.dismiss(t.id);
-                navigateRef.current(`/chat/${conversationId}`);
+                navigateRef.current(destino);
               }
             }}
             className={`openest-toast ${t.visible ? 'is-in' : 'is-out'}`}
@@ -94,13 +97,37 @@ export default function NotificationListener() {
       socket.emit('message_delivered_ack', { conversation_id: message.conversation_id });
     }
 
+    // Comunidades: fui adicionado (por um Match ou aprovado) / alguém pediu
+    // para entrar numa comunidade que eu administro.
+    function onCommunityAdded(payload = {}) {
+      if (payload.community_id == null) return;
+      showToast({
+        name: payload.name || 'Comunidade',
+        message: 'Você agora faz parte desta comunidade.',
+        path: rotaComunidade(payload.community_id),
+      });
+    }
+    function onCommunityJoinRequest(payload = {}) {
+      if (payload.community_id == null) return;
+      showToast({
+        name: payload.name || 'Comunidade',
+        message: `${payload.user?.name || 'Alguém'} pediu para entrar.`,
+        avatar: payload.user?.avatar || null,
+        path: rotaComunidade(payload.community_id),
+      });
+    }
+
     socket.on('notification', onNotification);
     socket.on('new_match', onNewMatch);
     socket.on('new_message', onNewMessage);
+    socket.on('community_added', onCommunityAdded);
+    socket.on('community_join_request', onCommunityJoinRequest);
     return () => {
       socket.off('notification', onNotification);
       socket.off('new_match', onNewMatch);
       socket.off('new_message', onNewMessage);
+      socket.off('community_added', onCommunityAdded);
+      socket.off('community_join_request', onCommunityJoinRequest);
     };
   }, []);
 
