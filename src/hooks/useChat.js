@@ -1,10 +1,23 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback, useRef, useSyncExternalStore } from 'react';
 import socket from '../services/socket';
 import api from '../services/api';
 
+// Estado da conexão lido direto do socket. Antes vinha só do evento
+// 'connect' registrado depois do perfil carregar: se o socket conectava
+// antes disso, o aviso "Reconectando…" ficava preso no cabeçalho.
+const assinarConexao = (avisar) => {
+  socket.on('connect', avisar);
+  socket.on('disconnect', avisar);
+  return () => {
+    socket.off('connect', avisar);
+    socket.off('disconnect', avisar);
+  };
+};
+const estaConectado = () => socket.connected;
+
 export const useChat = (conversationId, loggedUserId) => {
   const [messages, setMessages] = useState([]);
-  const [isConnected, setIsConnected] = useState(socket.connected);
+  const isConnected = useSyncExternalStore(assinarConexao, estaConectado, () => false);
 
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
@@ -93,14 +106,12 @@ export const useChat = (conversationId, loggedUserId) => {
 
     // Ao (re)conectar, o servidor esquece as salas: entra de novo na conversa.
     function onConnect() {
-      setIsConnected(true);
       // Reconectou: entra de novo na sala e ressincroniza o histórico, porque
       // o status pode ter mudado enquanto a conexão esteve caída.
       socket.emit('join_conversation', conversationId);
       fetchMessages(1);
       marcarLido();
     }
-    function onDisconnect() { setIsConnected(false); }
     function onNewMessage(message) {
       const hiddenIds = getHiddenMessages();
       if (hiddenIds.includes(message.id)) return;
@@ -170,7 +181,6 @@ export const useChat = (conversationId, loggedUserId) => {
     }
 
     socket.on('connect', onConnect);
-    socket.on('disconnect', onDisconnect);
     socket.on('new_message', onNewMessage);
     socket.on('user_typing', onUserTyping);
     socket.on('message_deleted', onMessageDeleted);
@@ -180,7 +190,6 @@ export const useChat = (conversationId, loggedUserId) => {
 
     return () => {
       socket.off('connect', onConnect);
-      socket.off('disconnect', onDisconnect);
       socket.off('new_message', onNewMessage);
       socket.off('user_typing', onUserTyping);
       socket.off('message_deleted', onMessageDeleted);

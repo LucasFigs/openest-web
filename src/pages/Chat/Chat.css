@@ -26,6 +26,7 @@
   transition: background-color 0.15s ease;
 }
 .icon-btn:hover { background: var(--color-surface-muted); }
+.icon-btn.is-active { background: var(--color-primary-soft); color: var(--color-accent); }
 .icon-btn--sm { width: 28px; height: 28px; }
 .icon-btn--muted { color: var(--color-text-secondary); width: 36px; height: 36px; }
 
@@ -191,8 +192,26 @@
   flex-shrink: 0;
 }
 .chat-header__back { display: none; }
+/* Contato (foto + nome) é um botão: abre o perfil. */
+.chat-header__contact {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px 4px 4px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+.chat-header__contact:hover { background: var(--color-surface-muted); }
 .chat-header__info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.chat-header__info h2 {
+.chat-header__name {
   margin: 0;
   font-size: 16px;
   font-weight: 600;
@@ -631,18 +650,22 @@
 .composer__send:hover:not(:disabled) { background: var(--color-primary-pressed); }
 .composer__send:disabled { opacity: 0.45; cursor: default; }
 
+/* Aviso flutuante no nível da página: continua visível depois de sair da
+   conversa (ex.: "Match desfeito") e por cima de gavetas e diálogos. */
 .chat-toast {
-  position: absolute;
+  position: fixed;
   left: 50%;
-  bottom: 84px;
+  bottom: 96px;
   transform: translateX(-50%);
+  max-width: calc(100vw - 32px);
   padding: 9px 14px;
   border-radius: var(--radius-md);
   background: #2a2533;
   color: #ffffff;
   font-size: 13px;
+  text-align: center;
   box-shadow: var(--shadow-md);
-  z-index: 20;
+  z-index: 1300;
 }
 
 /* ── Gaveta (anexos / ações) ──────────────────────────────────────────── */
@@ -914,6 +937,14 @@
 }
 .schedule-submit-btn:hover:not(:disabled) { background: var(--color-primary-pressed); }
 .schedule-submit-btn:disabled { opacity: 0.5; cursor: default; }
+
+/* ── Desktop (lg+): conversas · chat · perfil ────────────────────────── */
+@media (min-width: 1024px) {
+  .chat-page.has-profile {
+    grid-template-columns: clamp(280px, 25vw, 380px) minmax(0, 1fr) clamp(340px, 27vw, 380px);
+  }
+  .chat-page.has-profile .chat-messages { padding-left: 4%; padding-right: 4%; }
+}
 
 /* ── Telas estreitas: uma coluna por vez (como no WhatsApp do celular) ── */
 @media (max-width: 860px) {
