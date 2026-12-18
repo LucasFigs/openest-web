@@ -34,9 +34,9 @@ describe('Testes de Chat - L012', () => {
     
     // Verificar se deu match
     cy.get('body').then(($body) => {
-      if ($body.find('.match-btn-chat').length > 0) {
+      if ($body.find('[data-testid=match-open-chat]').length > 0) {
         cy.log('✅ Match encontrado!');
-        cy.get('.match-btn-chat').click();
+        cy.get('[data-testid=match-open-chat]').click();
         cy.wait(1000);
         
         // ========== PASSO 3: VERIFICAR CHAT E ENVIAR MENSAGEM ==========

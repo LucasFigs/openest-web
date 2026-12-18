@@ -4,10 +4,11 @@
 // Passar (X) e Dar Match (♥). Atualiza sozinha ao chegar uma curtida nova.
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Heart, Images, Loader2, MessageCircle, UsersRound, X } from 'lucide-react';
+import { Heart, Images, Loader2, UsersRound, X } from 'lucide-react';
 import { AuthContext } from '../../contexts/AuthContext';
 import AppSidebar from '../../components/AppSidebar/AppSidebar';
 import MemberProfileModal from '../../components/MemberProfile/MemberProfileModal';
+import MatchCelebrationModal from '../../components/MatchCelebration/MatchCelebrationModal';
 import { Avatar } from '../Chat/components/ChatBits';
 import { ProfileBadge } from '../Communities/communityBits';
 import socket from '../../services/socket';
@@ -138,23 +139,12 @@ export default function Likes() {
         onRelationChange={(id, nova) => { if (nova.relationshipWithMe === 'matched') tirar(id); }}
       />
 
-      {match ? (
-        <div className="likes-match-overlay" onClick={() => setMatch(null)}>
-          <div className="likes-match" role="dialog" aria-modal="true" aria-label="É um Match" data-testid="likes-match" onClick={(e) => e.stopPropagation()}>
-            <Heart size={36} fill="currentColor" aria-hidden="true" />
-            <h2>É um Match!</h2>
-            <p>Você e {match.like.name} agora podem conversar no privado.</p>
-            <div className="likes-match__actions">
-              <button type="button" className="like-btn-text" onClick={() => setMatch(null)}>Depois</button>
-              {match.conversationId != null ? (
-                <button type="button" className="like-btn-primary" onClick={() => navigate(`/chat/${match.conversationId}`)} data-testid="likes-open-chat">
-                  <MessageCircle size={16} aria-hidden="true" /> Abrir chat
-                </button>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      ) : null}
+      <MatchCelebrationModal
+        open={!!match}
+        other={{ name: match?.like?.name, avatar: match?.like?.avatar }}
+        onOpenChat={match?.conversationId != null ? () => navigate(`/chat/${match.conversationId}`) : undefined}
+        onClose={() => setMatch(null)}
+      />
       {aviso ? <div className="chat-toast" role="status">{aviso}</div> : null}
     </div>
   );

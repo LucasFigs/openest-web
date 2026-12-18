@@ -5,6 +5,7 @@ import { AuthContext } from '../../contexts/AuthContext';
 import userService from '../../services/userService';
 import { ChevronRight, KeyRound, LogOut, Trash2, X } from 'lucide-react';
 import ThemeSelector from '../../components/ThemeSelector/ThemeSelector';
+import { avisar, mensagemDaApi } from '../../services/feedback';
 import './Settings.css';
 
 const Settings = () => {
@@ -14,6 +15,11 @@ const Settings = () => {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showPassModal, setShowPassModal] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
+  // Alterar senha (campos controlados; antes o "Salvar" só fechava o modal).
+  const SENHA_VAZIA = { atual: '', nova: '', confirmar: '' };
+  const [senha, setSenha] = useState(SENHA_VAZIA);
+  const [salvandoSenha, setSalvandoSenha] = useState(false);
+  const [erroSenha, setErroSenha] = useState('');
 
   const [settings, setSettings] = useState({
     discreteMode: false,
@@ -44,17 +50,46 @@ const Settings = () => {
     } catch (err) {
       console.error('Erro ao salvar o Modo Discreto:', err);
       setSettings(prev => ({ ...prev, discreteMode: !novo })); // volta ao estado real
-      alert('Não foi possível alterar o Modo Discreto.');
+      avisar.erro('Não foi possível alterar o Modo Discreto.');
     }
   };
 
+  // Preferências de notificação ficam neste navegador (o Modo Discreto já
+  // foi salvo no banco ao ligar/desligar).
   const handleSave = () => {
-    setLoading(true);
-    setTimeout(() => {
+    try {
       localStorage.setItem('userSettings', JSON.stringify(settings));
-      setLoading(false);
-      alert("Configurações salvas com sucesso!");
-    }, 1200);
+      avisar.sucesso('Configurações salvas com sucesso!');
+    } catch {
+      avisar.erro('Não foi possível salvar as configurações neste navegador.');
+    }
+  };
+
+  const fecharSenha = () => {
+    if (salvandoSenha) return;
+    setShowPassModal(false);
+    setSenha(SENHA_VAZIA);
+    setErroSenha('');
+  };
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    if (salvandoSenha) return;
+    if (!senha.atual || !senha.nova || !senha.confirmar) return setErroSenha('Preencha os três campos.');
+    if (senha.nova.length < 6) return setErroSenha('A nova senha deve ter pelo menos 6 caracteres.');
+    if (senha.nova !== senha.confirmar) return setErroSenha('A confirmação não confere com a nova senha.');
+    setErroSenha('');
+    setSalvandoSenha(true);
+    try {
+      await userService.changePassword({ currentPassword: senha.atual, newPassword: senha.nova });
+      setShowPassModal(false);
+      setSenha(SENHA_VAZIA);
+      avisar.sucesso('Senha alterada com sucesso!');
+    } catch (err) {
+      setErroSenha(mensagemDaApi(err, 'Não foi possível alterar a senha.'));
+    } finally {
+      setSalvandoSenha(false);
+    }
   };
 
   // --- LÓGICA FUNCIONAL DE SAIR ---
@@ -69,11 +104,11 @@ const Settings = () => {
       setLoading(true);
       await userService.deleteAccount(); // Chama API para deletar no banco
       logout(); // Limpa sessão
-      alert('Conta excluída com sucesso.');
+      avisar.sucesso('Conta excluída com sucesso.');
       navigate('/welcome');
     } catch (err) {
       console.error("Erro na exclusão:", err);
-      alert('Erro ao excluir conta.');
+      avisar.erro(mensagemDaApi(err, 'Erro ao excluir conta.'));
     } finally {
       setLoading(false);
       setShowDeleteModal(false);
@@ -190,8 +225,8 @@ const Settings = () => {
         </div>
 
         <footer className="settings-footer-action">
-          <button className="main-save-btn" onClick={handleSave} disabled={loading}>
-            {loading ? "Salvando..." : "Salvar alterações"}
+          <button className="main-save-btn" onClick={handleSave}>
+            Salvar alterações
           </button>
         </footer>
       </div>
@@ -229,12 +264,27 @@ const Settings = () => {
           <div className="modal-blur-overlay">
             <Motion.div className="modal-content-card">
               <h4>Alterar senha</h4>
-              <input type="password" placeholder="Senha atual" className="m-input" aria-label="Senha atual" />
-              <input type="password" placeholder="Nova senha" className="m-input" aria-label="Nova senha" />
-              <div className="modal-btns">
-                <button className="m-btn-back" onClick={() => setShowPassModal(false)}>Cancelar</button>
-                <button className="m-btn-save" onClick={() => setShowPassModal(false)}>Salvar</button>
-              </div>
+              <form onSubmit={handleChangePassword} data-testid="change-password-form">
+                <input
+                  type="password" placeholder="Senha atual" className="m-input" aria-label="Senha atual" autoComplete="current-password"
+                  value={senha.atual} onChange={(e) => setSenha((s) => ({ ...s, atual: e.target.value }))}
+                />
+                <input
+                  type="password" placeholder="Nova senha (mín. 6 caracteres)" className="m-input" aria-label="Nova senha" autoComplete="new-password"
+                  value={senha.nova} onChange={(e) => setSenha((s) => ({ ...s, nova: e.target.value }))}
+                />
+                <input
+                  type="password" placeholder="Confirmar nova senha" className="m-input" aria-label="Confirmar nova senha" autoComplete="new-password"
+                  value={senha.confirmar} onChange={(e) => setSenha((s) => ({ ...s, confirmar: e.target.value }))}
+                />
+                {erroSenha ? <p className="m-error" role="alert" data-testid="change-password-error">{erroSenha}</p> : null}
+                <div className="modal-btns">
+                  <button type="button" className="m-btn-back" onClick={fecharSenha} disabled={salvandoSenha}>Cancelar</button>
+                  <button type="submit" className="m-btn-save" disabled={salvandoSenha}>
+                    {salvandoSenha ? 'Salvando…' : 'Salvar'}
+                  </button>
+                </div>
+              </form>
             </Motion.div>
           </div>
         )}

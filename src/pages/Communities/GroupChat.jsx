@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import MemberProfileModal from '../../components/MemberProfile/MemberProfileModal';
+import MatchCelebrationModal from '../../components/MatchCelebration/MatchCelebrationModal';
 import likesService, { enviarCurtida, mensagemDeErro as erroDaCurtida } from '../../services/likesService';
 import { AuthContext } from '../../contexts/AuthContext';
 import socket from '../../services/socket';
@@ -45,6 +46,7 @@ export default function GroupChat({ communityId, groupId, community, onBack, onA
   // Autor da mensagem: perfil aberto e relação comigo por pessoa.
   const [perfilAutor, setPerfilAutor] = useState(null);
   const [relacoes, setRelacoes] = useState({}); // { [userId]: { relationshipWithMe, conversationId } }
+  const [matchCom, setMatchCom] = useState(null); // { name, avatar, conversationId } → "É um Match!"
   const navigate = useNavigate();
   const [anexoAberto, setAnexoAberto] = useState(false);
   const [arquivo, setArquivo] = useState(null);
@@ -231,7 +233,8 @@ export default function GroupChat({ communityId, groupId, community, onBack, onA
     try {
       const nova = await enviarCurtida(String(msg.sender_id), { communityId });
       guardarRelacao(msg.sender_id, nova);
-      onAviso?.(nova.relationshipWithMe === 'matched' ? `É um Match com ${nome}! 💜` : `Curtida enviada! ${nome} será notificado(a).`);
+      if (nova.relationshipWithMe === 'matched') setMatchCom({ name: nome, avatar: msg.sender?.avatar || null, conversationId: nova.conversationId });
+      else onAviso?.(`Curtida enviada! ${nome} será notificado(a).`);
     } catch (err) {
       onAviso?.(erroDaCurtida(err));
     }
@@ -452,6 +455,12 @@ export default function GroupChat({ communityId, groupId, community, onBack, onA
         communityName={community?.name}
         onClose={() => setPerfilAutor(null)}
         onRelationChange={guardarRelacao}
+      />
+      <MatchCelebrationModal
+        open={!!matchCom}
+        other={matchCom || undefined}
+        onOpenChat={matchCom?.conversationId != null ? () => navigate(`/chat/${matchCom.conversationId}`) : undefined}
+        onClose={() => setMatchCom(null)}
       />
     </section>
   );
