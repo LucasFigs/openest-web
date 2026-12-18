@@ -82,6 +82,19 @@ export function lerConvite(content) {
 export const MEETING_TAG = '[ENCONTRO_MARCADO]';
 export const INVITE_ACCEPTED_TEXT = '✅ Convite Aceite!';
 export const INVITE_REJECTED_TEXT = '❌ Convite Recusado';
+// Quem convidou cancelou antes da resposta (tela Encontros).
+export const INVITE_CANCELED_TEXT = '❌ Convite Cancelado';
+// Encontro já marcado que um dos dois desmarcou (tela Encontros). Só o
+// encontro sai: o match e a conversa continuam.
+export const MEETING_CANCELED_TEXT = '❌ Encontro Cancelado';
+
+// Aviso no lugar do card: convite recusado/cancelado ou encontro desmarcado.
+const AVISOS_DE_CONVITE = {
+  [INVITE_REJECTED_TEXT]: 'Convite recusado',
+  [INVITE_CANCELED_TEXT]: 'Convite cancelado',
+  [MEETING_CANCELED_TEXT]: 'Encontro cancelado',
+};
+export const avisoDoConvite = (msg) => AVISOS_DE_CONVITE[String(msg?.content || '')] || null;
 
 export function lerEncontro(msg) {
   if (!msg) return null;
@@ -124,7 +137,7 @@ export function tipoDaMensagem(msg) {
   if (msg.is_deleted || v === DELETED_TEXT) return 'deleted';
   if (msg.is_view_once) return 'view_once';
   if (v.startsWith(INVITE_TAG)) return 'invite';
-  if (lerEncontro(msg) || v === INVITE_REJECTED_TEXT) return 'invite_answer';
+  if (lerEncontro(msg) || avisoDoConvite(msg)) return 'invite_answer';
   if (ehImagem(v)) return 'image';
   if (linkDeMapa(v)) return 'location';
   return 'text';
@@ -142,7 +155,10 @@ const ROTULOS_CITACAO = {
 export function textoDaCitacao(reply) {
   if (!reply) return '';
   if (reply.type === 'invite_answer') {
-    return reply.content === 'Convite recusado' || reply.content === INVITE_REJECTED_TEXT ? 'Convite recusado' : 'Encontro marcado';
+    // A API manda o texto curto ("Encontro cancelado"); cópias locais trazem o original.
+    const curto = avisoDoConvite(reply);
+    if (curto) return curto;
+    return ['Convite recusado', 'Convite cancelado', 'Encontro cancelado'].includes(reply.content) ? reply.content : 'Encontro marcado';
   }
   if (reply.type === 'image' && reply.content && !ehImagem(reply.content)) return reply.content; // legenda
   return ROTULOS_CITACAO[reply.type] || String(reply.content || '');

@@ -163,6 +163,9 @@ export const useChat = (conversationId, loggedUserId) => {
 
     // Convite respondido (por qualquer lado): aceito vira o card "Encontro
     // marcado" com os dados que a API guardou; recusado vira o aviso.
+    // "cancelado" vem da tela Encontros: convite cancelado por quem convidou
+    // ou encontro marcado que foi desmarcado ("Encontro cancelado") — o match
+    // e a conversa continuam.
     function onInviteUpdated(data) {
       const alvo = String(data?.messageId ?? data?.eventId ?? '');
       setMessages(prev => prev.map(m => {
@@ -170,7 +173,8 @@ export const useChat = (conversationId, loggedUserId) => {
         if (data.status === 'aceite') {
           return { ...m, content: data.content || '✅ Convite Aceite!', meeting: data.meeting || m.meeting || {} };
         }
-        return { ...m, content: data.content || '❌ Convite Recusado', meeting: undefined };
+        const padrao = data.status === 'cancelado' ? '❌ Convite Cancelado' : '❌ Convite Recusado';
+        return { ...m, content: data.content || padrao, meeting: undefined };
       }));
     }
 

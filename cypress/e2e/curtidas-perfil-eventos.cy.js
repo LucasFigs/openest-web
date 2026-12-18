@@ -167,6 +167,109 @@ describe('Curtidas, perfil de membro e confirmados', () => {
     cy.get('[data-testid=member-profile-modal]').should('contain', 'Bia Lima');
   });
 
+  it('chat de grupo: clicar no nome do grupo abre "Membros do grupo"; membro → perfil com Stories e Curtir', () => {
+    cy.intercept('GET', '**/api/communities/7', hub());
+    cy.intercept('GET', '**/api/communities/7/groups/71/messages*', {
+      group: { id: 71, community_id: 7, name: 'Geral', is_announcement: false, member_count: 3 }, can_send: true,
+      pagination: { total: 0, page: 1, limit: 30, hasNext: false }, messages: [],
+    });
+    cy.intercept('POST', '**/api/communities/7/groups/71/read', { ok: true });
+    cy.intercept('GET', '**/api/communities/7/groups/71/members', {
+      community: { id: 7, name: 'teste2' },
+      group: { id: 71, name: 'Geral', is_announcement: false, member_count: 3 },
+      members: [
+        { ...REGIS, role: 'admin', photos: [], partner: null },
+        { ...BIA, role: 'member', photos: [], partner: null },
+        { ...ME, role: 'member', avatar: null, relationship_label: 'Individual', photos: [], partner: null },
+      ],
+    }).as('membros');
+    cy.intercept('GET', `**/api/users/${BIA.id}`, perfil());
+    cy.intercept('POST', '**/api/interactions', { statusCode: 201, body: { matched: false, status: 'liked_by_me' } }).as('curtir');
+    cy.visit(`${APP}/communities/7/groups/71`, { onBeforeLoad: sessao });
+
+    // Nome + avatar do grupo são um botão (cursor de clique) com a legenda.
+    cy.get('[data-testid=community-chat-title]')
+      .should('contain', 'Geral')
+      .and('have.css', 'cursor', 'pointer');
+    cy.get('[data-testid=community-chat-subtitle]').should('have.text', '3 membros · Clique para ver membros');
+    cy.get('[data-testid=community-chat-title]').click();
+    cy.wait('@membros');
+    cy.get('[data-testid=group-members-modal]')
+      .should('contain', 'Membros do grupo')
+      .and('contain', 'Geral · teste2')
+      .and('contain', '3 membros')
+      .and('contain', 'Admin')
+      .and('contain', 'Casal')
+      .and('contain', 'Teste Tres (você)');
+    cy.get('[data-testid=member-u-me]').should('not.exist'); // eu não sou clicável
+
+    cy.get(`[data-testid=member-${BIA.id}]`).click();
+    cy.get('[data-testid=member-profile-modal]').should('contain', 'Bia Lima').and('contain', 'Individual');
+    cy.get('[data-testid=member-profile-action-like]').should('contain', 'Curtir / Dar Match').click();
+    cy.wait('@curtir').its('request.body').should('deep.equal', { targetUserId: BIA.id, type: 'like', source: 'community', communityId: 7 });
+
+    // Esc fecha só o perfil; a lista de membros continua aberta.
+    cy.get('body').type('{esc}');
+    cy.get('[data-testid=member-profile-modal]').should('not.exist');
+    cy.get('[data-testid=group-members-modal]').should('be.visible');
+  });
+
+  it('chat do Avisos: a legenda lembra que só admins enviam', () => {
+    cy.intercept('GET', '**/api/communities/7', hub());
+    cy.intercept('GET', '**/api/communities/7/groups/70/messages*', {
+      group: { id: 70, community_id: 7, name: 'Avisos', is_announcement: true, member_count: 1 }, can_send: true,
+      pagination: { total: 0, page: 1, limit: 30, hasNext: false }, messages: [],
+    });
+    cy.intercept('POST', '**/api/communities/7/groups/70/read', { ok: true });
+    cy.visit(`${APP}/communities/7/groups/70`, { onBeforeLoad: sessao });
+    cy.get('[data-testid=community-chat-subtitle]').should('have.text', 'Só admins enviam · 1 membro · Clique para ver membros');
+  });
+
+  it('Encontros: "Desistir" do encontro 1:1 marcado desmarca só o encontro — o match e a conversa continuam', () => {
+    const daqui2dias = new Date(Date.now() + 2 * 86400000).toISOString();
+    cy.intercept('GET', '**/api/events/meus-encontros*', [{
+      id: 'sched-31', titulo: 'Café', data_encontro: daqui2dias, local: 'Centro', matchId: 40, matchName: 'Bia Lima',
+      fotos: [], tipo: 'agendado', otherUserId: BIA.id, confirmation: 'confirmed', confirmedCount: 2,
+      participants: [{ id: 'u-me', name: 'Teste Tres', is_me: true, status: 'confirmed' }, { id: BIA.id, name: 'Bia Lima', is_me: false, status: 'confirmed' }],
+    }]);
+    cy.intercept('DELETE', '**/api/events/cancelar/sched-31', { success: true, tipo: 'agendado', status: 'cancelado', conversation_id: 40 }).as('desmarcar');
+    // Desfazer o match seria o bug: nenhuma dessas rotas pode ser chamada.
+    cy.intercept('DELETE', '**/api/conversas/*/match', { statusCode: 500, body: {} }).as('desfazerMatch');
+    cy.intercept('DELETE', '**/api/matches/**', { statusCode: 500, body: {} }).as('desfazerMatchAntigo');
+    cy.visit(`${APP}/events`, { onBeforeLoad: sessao });
+
+    cy.get('[aria-label="Encontro com Bia Lima"]').should('contain', 'Encontro 1:1').contains('button', 'Desistir').click();
+    cy.get('[data-testid=confirm-dialog]')
+      .should('contain', 'Desmarcar este encontro?')
+      .and('contain', 'Deseja desmarcar este encontro? Vocês continuarão com o match e poderão conversar normalmente pelo chat.');
+    cy.get('[data-testid=confirm-dialog-confirm]').should('contain', 'Desmarcar encontro').click();
+    cy.wait('@desmarcar').its('request.body').should('deep.equal', { other_user_id: BIA.id });
+    cy.get('[aria-label="Encontro com Bia Lima"]').should('not.exist');
+    cy.contains('Encontro desmarcado. O match e a conversa continuam.');
+    cy.get('@desfazerMatch.all').should('have.length', 0);
+    cy.get('@desfazerMatchAntigo.all').should('have.length', 0);
+  });
+
+  it('Encontros: encontro já desmarcado pelo outro lado (404) sai da lista e avisa', () => {
+    const daqui2dias = new Date(Date.now() + 2 * 86400000).toISOString();
+    cy.intercept('GET', '**/api/events/meus-encontros*', [{
+      id: 'sched-31', titulo: 'Café', data_encontro: daqui2dias, local: 'Centro', matchId: 40, matchName: 'Bia Lima',
+      fotos: [], tipo: 'agendado', otherUserId: BIA.id, confirmation: 'confirmed', confirmedCount: 2,
+    }]);
+    cy.intercept('DELETE', '**/api/events/cancelar/sched-31', { statusCode: 404, body: { error: 'Este encontro já foi cancelado ou não existe mais.' } }).as('desmarcar');
+    cy.visit(`${APP}/events`, { onBeforeLoad: sessao });
+
+    cy.get('[aria-label="Encontro com Bia Lima"]').should('be.visible');
+    cy.intercept('GET', '**/api/events/meus-encontros*', []).as('recarregar');
+    cy.get('[aria-label="Encontro com Bia Lima"]').contains('button', 'Desistir').click();
+    cy.get('[data-testid=confirm-dialog-confirm]').click();
+    cy.wait('@desmarcar');
+    cy.wait('@recarregar');
+    cy.get('[aria-label="Encontro com Bia Lima"]').should('not.exist');
+    cy.contains('Este encontro já tinha sido cancelado. O match e a conversa continuam.');
+    cy.get('[data-testid=confirm-dialog]').should('not.exist');
+  });
+
   it('eventos da comunidade e Encontros mostram quem vai (e quem confirmou no 1:1)', () => {
     const confirmados = [{ id: 'u-me', name: 'Teste Tres', avatar: null }, { ...REGIS }];
     cy.intercept('GET', '**/api/communities/7', hub());
